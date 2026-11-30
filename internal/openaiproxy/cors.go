@@ -67,7 +67,12 @@ func isLoopbackOrigin(origin string) bool {
 		return false
 	}
 	host := parsed.Hostname()
-	if strings.EqualFold(host, "localhost") {
+	name := strings.TrimSuffix(strings.ToLower(host), ".")
+	if name == "localhost" {
+		return true
+	}
+	// Handle https://www.rfc-editor.org/info/rfc6761/#section-6.3 addresses with format <subdomain>.localhost
+	if subdomain, ok := strings.CutSuffix(name, ".localhost"); ok && subdomain != "" {
 		return true
 	}
 	address, err := netip.ParseAddr(host)
