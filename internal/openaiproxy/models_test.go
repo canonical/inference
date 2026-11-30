@@ -743,7 +743,7 @@ func TestModelsHandlerOriginErrorMessages(t *testing.T) {
 			name:    "empty origin",
 			origins: []string{""},
 			message: "Origin is not allowed.",
-			reason:  "origin not allowed: ",
+			reason:  "origin not allowed",
 		},
 		{
 			name:    "multiple origins",
@@ -755,12 +755,12 @@ func TestModelsHandlerOriginErrorMessages(t *testing.T) {
 			name:    "non-loopback origin",
 			origins: []string{"https://client.example"},
 			message: "Origin is not allowed.",
-			reason:  "origin not allowed: https://client.example",
+			reason:  "origin not allowed",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var logs strings.Builder
-			handler := NewModelsHandler(nil, http.DefaultClient, slog.New(slog.NewTextHandler(&logs, nil)), false)
+			handler := NewModelsHandler(nil, http.DefaultClient, slog.New(slog.NewJSONHandler(&logs, nil)), false)
 			request := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
 			request.Header["Origin"] = test.origins
 			response := httptest.NewRecorder()
@@ -775,8 +775,22 @@ func TestModelsHandlerOriginErrorMessages(t *testing.T) {
 			if body.Error.Message != test.message || body.Error.Type != "invalid_request_error" {
 				t.Errorf("error = %+v, want message %q and type invalid_request_error", body.Error, test.message)
 			}
-			if !strings.Contains(logs.String(), `reason="`+test.reason+`"`) {
-				t.Errorf("logs = %q, want reason %q", logs.String(), test.reason)
+			var entry struct {
+				Reason string  `json:"reason"`
+				Origin *string `json:"origin"`
+			}
+			if err := json.Unmarshal([]byte(logs.String()), &entry); err != nil {
+				t.Fatal(err)
+			}
+			if entry.Reason != test.reason {
+				t.Errorf("log reason = %q, want %q", entry.Reason, test.reason)
+			}
+			if len(test.origins) == 1 {
+				if entry.Origin == nil || *entry.Origin != test.origins[0] {
+					t.Errorf("logs = %q, want origin %q", logs.String(), test.origins[0])
+				}
+			} else if entry.Origin != nil {
+				t.Errorf("log origin = %q, want no origin field", *entry.Origin)
 			}
 			assertNoCORS(t, response.Header())
 		})

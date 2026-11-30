@@ -31,7 +31,7 @@ func (h *ModelsHandler) handleCORS(w http.ResponseWriter, r *http.Request, logge
 	if h.allowAllOrigins {
 		requestOrigin = "*"
 	} else if !isLoopbackOrigin(requestOrigin) {
-		logger.Warn("rejecting request", "reason", "origin not allowed: "+requestOrigin)
+		logger.Warn("rejecting request", "reason", "origin not allowed", "origin", requestOrigin)
 		writeError(w, http.StatusForbidden, "Origin is not allowed.", "invalid_request_error")
 		return true
 	}
