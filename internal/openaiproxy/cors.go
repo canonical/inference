@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -15,7 +16,7 @@ func (h *ModelsHandler) handleCORS(w http.ResponseWriter, r *http.Request, logge
 
 	origins := r.Header.Values("Origin")
 	if len(origins) == 0 {
-		if !h.allowAllOrigins && r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 			logger.Warn("rejecting request", "reason", "cross-site request without an origin")
 			writeError(w, http.StatusForbidden, "Cross-site requests without an origin are not allowed.", "invalid_request_error")
 			return true
@@ -28,9 +29,7 @@ func (h *ModelsHandler) handleCORS(w http.ResponseWriter, r *http.Request, logge
 		return true
 	}
 	requestOrigin := origins[0]
-	if h.allowAllOrigins {
-		requestOrigin = "*"
-	} else if !isLoopbackOrigin(requestOrigin) {
+	if !isLoopbackOrigin(requestOrigin) && !h.originAllowed(requestOrigin) {
 		logger.Warn("rejecting request", "reason", "origin not allowed", "origin", requestOrigin)
 		writeError(w, http.StatusForbidden, "Origin is not allowed.", "invalid_request_error")
 		return true
@@ -51,6 +50,46 @@ func (h *ModelsHandler) handleCORS(w http.ResponseWriter, r *http.Request, logge
 		return true
 	}
 	setCORSHeaders(w.Header(), requestOrigin)
+	return false
+}
+
+// ParseAllowedOrigins parses a comma-separated list of origins or origin patterns.
+// A pattern may use "*" as a wildcard, e.g. "https://*.example.com". An entry
+// without a scheme, e.g. "example.com", matches that host on any scheme and port.
+func ParseAllowedOrigins(value string) []string {
+	var patterns []string
+	for _, entry := range strings.Split(value, ",") {
+		if entry = strings.TrimSpace(entry); entry != "" {
+			patterns = append(patterns, entry)
+		}
+	}
+	return patterns
+}
+
+func compileOriginPatterns(patterns []string) []*regexp.Regexp {
+	var compiled []*regexp.Regexp
+	for _, pattern := range patterns {
+		pattern = strings.ToLower(strings.TrimSpace(pattern))
+		if pattern == "" {
+			continue
+		}
+		expr := regexp.QuoteMeta(pattern)
+		expr = strings.ReplaceAll(expr, `\*`, `[^/@]*`)
+		if !strings.Contains(pattern, "://") {
+			expr = `[a-z][a-z0-9+.-]*://` + expr + `(:[0-9]+)?`
+		}
+		compiled = append(compiled, regexp.MustCompile("^"+expr+"$"))
+	}
+	return compiled
+}
+
+func (h *ModelsHandler) originAllowed(origin string) bool {
+	origin = strings.ToLower(origin)
+	for _, pattern := range h.allowedOrigins {
+		if pattern.MatchString(origin) {
+			return true
+		}
+	}
 	return false
 }
 

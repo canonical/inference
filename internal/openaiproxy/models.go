@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -25,13 +26,13 @@ const (
 )
 
 type ModelsHandler struct {
-	allowAllOrigins bool
-	models          models.Service
-	client          *http.Client
-	baseLogger      *slog.Logger
-	refreshMu       sync.Mutex
-	snapshot        atomic.Pointer[routingSnapshot]
-	requestID       atomic.Uint64
+	allowedOrigins []*regexp.Regexp
+	models         models.Service
+	client         *http.Client
+	baseLogger     *slog.Logger
+	refreshMu      sync.Mutex
+	snapshot       atomic.Pointer[routingSnapshot]
+	requestID      atomic.Uint64
 }
 
 type modelsResponse struct {
@@ -68,7 +69,7 @@ type modelRoute struct {
 
 type routingSnapshot []modelRoute
 
-func NewModelsHandler(providerService providers.Service, client *http.Client, baseLogger *slog.Logger, allowAllOrigins bool) *ModelsHandler {
+func NewModelsHandler(providerService providers.Service, client *http.Client, baseLogger *slog.Logger, allowedOrigins []string) *ModelsHandler {
 	if client == nil {
 		client = http.DefaultClient
 	}
@@ -76,10 +77,10 @@ func NewModelsHandler(providerService providers.Service, client *http.Client, ba
 		baseLogger = slog.Default()
 	}
 	return &ModelsHandler{
-		models:          models.NewService(providerService, client),
-		client:          client,
-		baseLogger:      baseLogger,
-		allowAllOrigins: allowAllOrigins,
+		models:         models.NewService(providerService, client),
+		client:         client,
+		baseLogger:     baseLogger,
+		allowedOrigins: compileOriginPatterns(allowedOrigins),
 	}
 }
 

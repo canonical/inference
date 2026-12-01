@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -64,7 +65,7 @@ func TestListenAddress(t *testing.T) {
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("listenAddress() error = %v, wantErr %v", err, tt.wantErr)
 			}
-			if got != tt.want {
+			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("listenAddress() = %q, want %q", got, tt.want)
 			}
 		})
@@ -80,7 +81,7 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 		enableTimestamps string
 		want             serverOptions
 		wantErr          bool
-		corsAllowAll     string
+		corsOrigins      string
 	}{
 		{
 			name: "defaults",
@@ -119,12 +120,8 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 			enableTimestamps: "false",
 			want:             serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: false},
 		},
-		{name: "CORS allow loopback", corsAllowAll: "false", want: serverOptions{host: defaultHost, port: defaultPort}},
-		{name: "CORS allow all with default port", corsAllowAll: "true", want: serverOptions{host: defaultHost, port: defaultPort, corsAllowAll: true}},
-		{name: "CORS allow all with configured port", port: "9000", corsAllowAll: "true", want: serverOptions{host: defaultHost, port: 9000, corsAllowAll: true}},
-		{name: "invalid CORS option", corsAllowAll: "invalid", wantErr: true},
-		{name: "numeric CORS option", corsAllowAll: "1", wantErr: true},
-		{name: "uppercase CORS option", corsAllowAll: "TRUE", wantErr: true},
+		{name: "CORS origins empty", corsOrigins: " , ", want: serverOptions{host: defaultHost, port: defaultPort}},
+		{name: "CORS origins", corsOrigins: "https://a.example, *.b.example ,", want: serverOptions{host: defaultHost, port: defaultPort, corsOrigins: []string{"https://a.example", "*.b.example"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -132,12 +129,12 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 			t.Setenv(httpPortEnvVar, tt.port)
 			t.Setenv(logLevelEnvVar, tt.logLevel)
 			t.Setenv(enableTimestampsEnvVar, tt.enableTimestamps)
-			t.Setenv(httpCORSAllowAllEnvVar, tt.corsAllowAll)
+			t.Setenv(httpCORSOriginsEnvVar, tt.corsOrigins)
 			got, err := serverOptionsFromEnvironment()
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("serverOptionsFromEnvironment() error = %v, wantErr %v", err, tt.wantErr)
 			}
-			if got != tt.want {
+			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("serverOptionsFromEnvironment() = %#v, want %#v", got, tt.want)
 			}
 		})

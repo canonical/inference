@@ -28,7 +28,7 @@ const (
 	httpPortEnvVar            = "HTTP_PORT"
 	logLevelEnvVar            = "LOG_LEVEL"
 	enableTimestampsEnvVar    = "LOG_TIMESTAMPS"
-	httpCORSAllowAllEnvVar    = "HTTP_CORS_ALLOW_ALL"
+	httpCORSOriginsEnvVar     = "HTTP_CORS_ALLOWED_ORIGINS"
 	defaultHost               = "127.0.0.1"
 	defaultPort               = 8400
 	catalogRefreshInterval    = 12 * time.Hour
@@ -70,10 +70,10 @@ func main() {
 	snapdClient := snapd.NewClient()
 	providerService := providers.NewService(catalog, snapdClient, providerRoot)
 
-	if options.corsAllowAll {
-		logger.Warn("allowing all request origins", "environment", httpCORSAllowAllEnvVar)
+	if len(options.corsOrigins) > 0 {
+		logger.Info("allowing additional request origins", "origins", options.corsOrigins)
 	}
-	handler := openaiproxy.NewModelsHandler(providerService, newUpstreamClient(), logger, options.corsAllowAll)
+	handler := openaiproxy.NewModelsHandler(providerService, newUpstreamClient(), logger, options.corsOrigins)
 	if err := handler.Refresh(ctx); err != nil {
 		logger.Warn("initializing provider models", "error", err)
 	}
@@ -239,7 +239,7 @@ type serverOptions struct {
 	port          int
 	logLevel      slog.Level
 	logTimestamps bool
-	corsAllowAll  bool
+	corsOrigins   []string
 }
 
 func serverOptionsFromEnvironment() (serverOptions, error) {
@@ -267,21 +267,12 @@ func serverOptionsFromEnvironment() (serverOptions, error) {
 
 	timestamps := os.Getenv(enableTimestampsEnvVar) == "true"
 
-	corsAllowAll := false
-	switch os.Getenv(httpCORSAllowAllEnvVar) {
-	case "", "false":
-	case "true":
-		corsAllowAll = true
-	default:
-		return serverOptions{}, fmt.Errorf("%s must be true or false", httpCORSAllowAllEnvVar)
-	}
-
 	return serverOptions{
 		host:          host,
 		port:          port,
 		logLevel:      level,
 		logTimestamps: timestamps,
-		corsAllowAll:  corsAllowAll,
+		corsOrigins:   openaiproxy.ParseAllowedOrigins(os.Getenv(httpCORSOriginsEnvVar)),
 	}, nil
 }
 
