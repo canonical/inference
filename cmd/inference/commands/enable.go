@@ -48,12 +48,12 @@ func (cmd *enableCommand) run(cobraCmd *cobra.Command, args []string) error {
 		return fmt.Errorf("updating storage: %w", err)
 	}
 
-	if changed {
-		_, _ = fmt.Fprintf(cmd.Stdout, "Enabled %s\n", name)
-	} else {
+	if !changed {
 		_, _ = fmt.Fprintf(cmd.Stdout, "%s is already enabled\n", name)
+		return nil
 	}
 
+	_, _ = fmt.Fprintf(cmd.Stdout, "Enabled %s\n", name)
 	if err := common.TriggerModelDiscovery(ctx, cmd.Context); err != nil && !errors.Is(err, common.ErrServiceInactive) {
 		_, _ = fmt.Fprintf(cmd.Stderr, "warning: triggering model discovery failed: %v\n", err)
 	}
