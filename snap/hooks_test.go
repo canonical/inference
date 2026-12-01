@@ -94,33 +94,35 @@ func TestPostRefreshHookInitializesMissingConfiguration(t *testing.T) {
 		name        string
 		host        string
 		port        string
+		origins     string
 		wantSnapctl string
 	}{
 		{
 			name:        "missing configuration",
-			wantSnapctl: "get http.port\nset http.port=8400\nget http.host\nset http.host=127.0.0.1\n",
+			wantSnapctl: "get http.port\nset http.port=8400\nget http.host\nset http.host=127.0.0.1\nget http.cors-allowed-origins\nset http.cors-allowed-origins=localhost,*.localhost\n",
 		},
 		{
 			name:        "existing configuration",
 			host:        "0.0.0.0",
 			port:        "9000",
-			wantSnapctl: "get http.port\nget http.host\n",
+			origins:     "https://a.example",
+			wantSnapctl: "get http.port\nget http.host\nget http.cors-allowed-origins\n",
 		},
 		{
 			name:        "missing host",
 			port:        "9000",
-			wantSnapctl: "get http.port\nget http.host\nset http.host=127.0.0.1\n",
+			wantSnapctl: "get http.port\nget http.host\nset http.host=127.0.0.1\nget http.cors-allowed-origins\nset http.cors-allowed-origins=localhost,*.localhost\n",
 		},
 		{
 			name:        "missing port",
 			host:        "::1",
-			wantSnapctl: "get http.port\nset http.port=8400\nget http.host\n",
+			wantSnapctl: "get http.port\nset http.port=8400\nget http.host\nget http.cors-allowed-origins\nset http.cors-allowed-origins=localhost,*.localhost\n",
 		},
 		{
 			name:        "missing CORS option",
 			host:        "0.0.0.0",
 			port:        "9000",
-			wantSnapctl: "get http.port\nget http.host\n",
+			wantSnapctl: "get http.port\nget http.host\nget http.cors-allowed-origins\nset http.cors-allowed-origins=localhost,*.localhost\n",
 		},
 	}
 
@@ -140,6 +142,7 @@ func TestPostRefreshHookInitializesMissingConfiguration(t *testing.T) {
 				"SNAP_COMMON="+commonDir,
 				"TEST_HOST="+test.host,
 				"TEST_PORT="+test.port,
+				"TEST_CORS_ORIGINS="+test.origins,
 				"SNAPCTL_LOG="+snapctlLog,
 			)
 			if output, err := command.CombinedOutput(); err != nil {
@@ -181,7 +184,7 @@ func TestInstallHookInitializesConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "set http.port=8400\nset http.host=127.0.0.1\n"; string(commands) != want {
+	if want := "set http.port=8400\nset http.host=127.0.0.1\nset http.cors-allowed-origins=localhost,*.localhost\n"; string(commands) != want {
 		t.Fatalf("snapctl commands %q, want %q", commands, want)
 	}
 	if _, err := os.Stat(filepath.Join(commonDir, "onboarded-snaps.json")); err != nil {

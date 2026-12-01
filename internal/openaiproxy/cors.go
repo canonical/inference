@@ -3,8 +3,6 @@ package openaiproxy
 import (
 	"log/slog"
 	"net/http"
-	"net/netip"
-	"net/url"
 	"regexp"
 	"strings"
 )
@@ -29,7 +27,7 @@ func (h *ModelsHandler) handleCORS(w http.ResponseWriter, r *http.Request, logge
 		return true
 	}
 	requestOrigin := origins[0]
-	if !isLoopbackOrigin(requestOrigin) && !h.originAllowed(requestOrigin) {
+	if !h.originAllowed(requestOrigin) {
 		logger.Warn("rejecting request", "reason", "origin not allowed", "origin", requestOrigin)
 		writeError(w, http.StatusForbidden, "Origin is not allowed.", "invalid_request_error")
 		return true
@@ -74,7 +72,7 @@ func compileOriginPatterns(patterns []string) []*regexp.Regexp {
 			continue
 		}
 		expr := regexp.QuoteMeta(pattern)
-		expr = strings.ReplaceAll(expr, `\*`, `[^/@]*`)
+		expr = strings.ReplaceAll(expr, `\*`, `[^/@]+`)
 		if !strings.Contains(pattern, "://") {
 			expr = `[a-z][a-z0-9+.-]*://` + expr + `(:[0-9]+)?`
 		}
@@ -98,27 +96,6 @@ func isCORSPreflight(r *http.Request) bool {
 		r.Header.Get("Origin") != "" &&
 		r.Header.Get("Access-Control-Request-Method") != "" &&
 		!isWebSocketUpgrade(r)
-}
-
-func isLoopbackOrigin(origin string) bool {
-	parsed, err := url.Parse(origin)
-	if err != nil {
-		return false
-	}
-	host := parsed.Hostname()
-	name := strings.TrimSuffix(strings.ToLower(host), ".")
-	if name == "localhost" {
-		return true
-	}
-	// Handle https://www.rfc-editor.org/info/rfc6761/#section-6.3 addresses with format <subdomain>.localhost
-	if subdomain, ok := strings.CutSuffix(name, ".localhost"); ok && subdomain != "" {
-		return true
-	}
-	address, err := netip.ParseAddr(host)
-	if err != nil {
-		return false
-	}
-	return address.IsLoopback()
 }
 
 func isAllowedCORSPreflight(r *http.Request) bool {

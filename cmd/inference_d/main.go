@@ -70,9 +70,7 @@ func main() {
 	snapdClient := snapd.NewClient()
 	providerService := providers.NewService(catalog, snapdClient, providerRoot)
 
-	if len(options.corsOrigins) > 0 {
-		logger.Info("allowing additional request origins", "origins", options.corsOrigins)
-	}
+	logger.Info("allowed request origins", "origins", options.corsOrigins)
 	handler := openaiproxy.NewModelsHandler(providerService, newUpstreamClient(), logger, options.corsOrigins)
 	if err := handler.Refresh(ctx); err != nil {
 		logger.Warn("initializing provider models", "error", err)
