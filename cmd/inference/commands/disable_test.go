@@ -56,6 +56,25 @@ func TestDisableAlreadyDisabledSucceeds(t *testing.T) {
 	if got, want := f.stdout(), "gemma4 is already disabled\n"; got != want {
 		t.Fatalf("stdout = %q, want %q", got, want)
 	}
+	if f.discovered.Load() != 0 {
+		t.Fatalf("model discovery triggered %d times, want 0", f.discovered.Load())
+	}
+}
+
+func TestDisableRejectsUnknownAndNotInstalledProviders(t *testing.T) {
+	for name, wantErr := range map[string]string{
+		"unknown": "unknown provider",
+		"qwen3":   "not installed",
+	} {
+		f := newEnableFixture(t)
+		err := execute(Disable(f.ctx), name)
+		if err == nil || !strings.Contains(err.Error(), wantErr) {
+			t.Fatalf("disable %s: got error %v, want containing %q", name, err, wantErr)
+		}
+		if f.discovered.Load() != 0 {
+			t.Fatalf("disable %s: model discovery should not be triggered on failure", name)
+		}
+	}
 }
 
 func TestDisableSkipsDiscoveryWhenServiceIsInactive(t *testing.T) {
@@ -96,6 +115,16 @@ func TestDisableWarnsWhenDiscoveryFails(t *testing.T) {
 	}
 	if providers["gemma4"].Enabled {
 		t.Fatal("storage should still be updated")
+	}
+}
+
+func TestDisableRequiresOneArgument(t *testing.T) {
+	f := newEnableFixture(t)
+	if err := execute(Disable(f.ctx)); err == nil {
+		t.Fatal("expected error without arguments")
+	}
+	if err := execute(Disable(f.ctx), "a", "b"); err == nil {
+		t.Fatal("expected error with two arguments")
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -15,7 +16,6 @@ import (
 	"github.com/canonical/inference/internal/snapcatalog"
 	"github.com/canonical/inference/internal/snapd"
 	"github.com/canonical/inference/internal/storage"
-	"github.com/spf13/cobra"
 )
 
 type enableFixture struct {
@@ -95,6 +95,30 @@ func setDaemonAddress(t *testing.T, ctx *common.Context, rawURL string) {
 	}
 }
 
+func TestEnableDisabledProvider(t *testing.T) {
+	f := newEnableFixture(t)
+	if _, err := f.storage.SetProviderEnabled("gemma4", false); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := execute(Enable(f.ctx), "gemma4"); err != nil {
+		t.Fatalf("enable: %v", err)
+	}
+	providers, err := f.storage.GetProviders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !providers["gemma4"].Enabled {
+		t.Fatal("gemma4 should be enabled in the storage")
+	}
+	if got, want := f.stdout(), "Enabled gemma4\n"; got != want {
+		t.Fatalf("stdout = %q, want %q", got, want)
+	}
+	if f.discovered.Load() != 1 {
+		t.Fatalf("model discovery triggered %d times, want 1", f.discovered.Load())
+	}
+}
+
 func TestEnableAlreadyEnabledSucceeds(t *testing.T) {
 	f := newEnableFixture(t)
 
@@ -104,24 +128,71 @@ func TestEnableAlreadyEnabledSucceeds(t *testing.T) {
 	if got, want := f.stdout(), "gemma4 is already enabled\n"; got != want {
 		t.Fatalf("stdout = %q, want %q", got, want)
 	}
+	if f.discovered.Load() != 0 {
+		t.Fatalf("model discovery triggered %d times, want 0", f.discovered.Load())
+	}
 }
 
-func TestEnableDisableRejectUnknownAndNotInstalledProviders(t *testing.T) {
-	commands := map[string]func(*common.Context) *cobra.Command{"enable": Enable, "disable": Disable}
-	for commandName, command := range commands {
-		for name, wantErr := range map[string]string{
-			"unknown": "unknown provider",
-			"qwen3":   "not installed",
-		} {
-			f := newEnableFixture(t)
-			err := execute(command(f.ctx), name)
-			if err == nil || !strings.Contains(err.Error(), wantErr) {
-				t.Fatalf("%s %s: got error %v, want containing %q", commandName, name, err, wantErr)
-			}
-			if f.discovered.Load() != 0 {
-				t.Fatalf("%s %s: model discovery should not be triggered on failure", commandName, name)
-			}
+func TestEnableRejectsUnknownAndNotInstalledProviders(t *testing.T) {
+	for name, wantErr := range map[string]string{
+		"unknown": "unknown provider",
+		"qwen3":   "not installed",
+	} {
+		f := newEnableFixture(t)
+		err := execute(Enable(f.ctx), name)
+		if err == nil || !strings.Contains(err.Error(), wantErr) {
+			t.Fatalf("enable %s: got error %v, want containing %q", name, err, wantErr)
 		}
+		if f.discovered.Load() != 0 {
+			t.Fatalf("enable %s: model discovery should not be triggered on failure", name)
+		}
+	}
+}
+
+func TestEnableSkipsDiscoveryWhenServiceIsInactive(t *testing.T) {
+	f := newEnableFixture(t)
+	if _, err := f.storage.SetProviderEnabled("gemma4", false); err != nil {
+		t.Fatal(err)
+	}
+	f.ctx.SnapdClient = newEnableSnapdClient(t, map[string]string{"gemma4": snapd.SnapStatusActive}, false)
+
+	if err := execute(Enable(f.ctx), "gemma4"); err != nil {
+		t.Fatalf("enable: %v", err)
+	}
+	if f.discovered.Load() != 0 {
+		t.Fatalf("model discovery triggered %d times, want 0", f.discovered.Load())
+	}
+	providers, err := f.storage.GetProviders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !providers["gemma4"].Enabled {
+		t.Fatal("storage should still be updated")
+	}
+}
+
+func TestEnableWarnsWhenDiscoveryFails(t *testing.T) {
+	f := newEnableFixture(t)
+	if _, err := f.storage.SetProviderEnabled("gemma4", false); err != nil {
+		t.Fatal(err)
+	}
+	f.ctx.HTTPPort = "1"
+
+	if err := execute(Enable(f.ctx), "gemma4"); err != nil {
+		t.Fatalf("enable: %v", err)
+	}
+	if got, want := f.stdout(), "Enabled gemma4\n"; got != want {
+		t.Fatalf("stdout = %q, want %q", got, want)
+	}
+	if !strings.Contains(f.stderr(), "warning: triggering model discovery failed") {
+		t.Fatalf("stderr = %q, want model discovery warning", f.stderr())
+	}
+	providers, err := f.storage.GetProviders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !providers["gemma4"].Enabled {
+		t.Fatal("storage should still be updated")
 	}
 }
 
@@ -130,7 +201,30 @@ func TestEnableRequiresOneArgument(t *testing.T) {
 	if err := execute(Enable(f.ctx)); err == nil {
 		t.Fatal("expected error without arguments")
 	}
-	if err := execute(Disable(f.ctx), "a", "b"); err == nil {
+	if err := execute(Enable(f.ctx), "a", "b"); err == nil {
 		t.Fatal("expected error with two arguments")
+	}
+}
+
+func TestEnableRequiresSudoWhenStorageIsNotWritable(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write to read-only directories")
+	}
+	f := newEnableFixture(t)
+	if _, err := f.storage.SetProviderEnabled("gemma4", false); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(f.storage.Path)
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	err := execute(Enable(f.ctx), "gemma4")
+	if err == nil || !strings.Contains(err.Error(), "Try again using sudo") {
+		t.Fatalf("got error %v, want sudo hint", err)
+	}
+	if f.discovered.Load() != 0 {
+		t.Fatal("model discovery should not be triggered when saving fails")
 	}
 }
