@@ -94,6 +94,7 @@ func root(ctx *common.Context) *cobra.Command {
 		commands.Status(ctx),
 		commands.Models(ctx),
 		commands.Hardware(ctx),
+		commands.APIToken(ctx),
 	)
 	addCommandGroup(cmd, providersGroupID, "Provider Management:",
 		commands.Find(ctx),

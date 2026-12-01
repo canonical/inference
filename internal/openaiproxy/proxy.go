@@ -26,6 +26,7 @@ const (
 
 type ProxyHandler struct {
 	allowedOrigins []*regexp.Regexp
+	tokens         TokenSource
 	models         models.Service
 	client         *http.Client
 	baseLogger     *slog.Logger
@@ -81,6 +82,10 @@ func (h *ProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	if h.handleCORS(responseWriter, r, requestLogger) {
+		return
+	}
+
+	if h.handleAuth(responseWriter, r, requestLogger) {
 		return
 	}
 

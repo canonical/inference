@@ -82,10 +82,11 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 		want             serverOptions
 		wantErr          bool
 		corsOrigins      string
+		auth             string
 	}{
 		{
 			name: "defaults",
-			want: serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: false},
+			want: serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: false, authRequired: true},
 		},
 		{
 			name:             "configured",
@@ -93,7 +94,7 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 			port:             "9000",
 			logLevel:         "DEBUG",
 			enableTimestamps: "true",
-			want:             serverOptions{host: "0.0.0.0", port: 9000, logLevel: slog.LevelDebug, logTimestamps: true},
+			want:             serverOptions{host: "0.0.0.0", port: 9000, logLevel: slog.LevelDebug, logTimestamps: true, authRequired: true},
 		},
 		{
 			name:    "invalid port",
@@ -108,20 +109,23 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 		{
 			name:     "log level warn",
 			logLevel: "WARN",
-			want:     serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelWarn, logTimestamps: false},
+			want:     serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelWarn, logTimestamps: false, authRequired: true},
 		},
 		{
 			name:             "timestamps enabled",
 			enableTimestamps: "true",
-			want:             serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: true},
+			want:             serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: true, authRequired: true},
 		},
 		{
 			name:             "timestamps disabled",
 			enableTimestamps: "false",
-			want:             serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: false},
+			want:             serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: false, authRequired: true},
 		},
-		{name: "CORS origins empty", corsOrigins: " , ", want: serverOptions{host: defaultHost, port: defaultPort}},
-		{name: "CORS origins", corsOrigins: "https://a.example, *.b.example ,", want: serverOptions{host: defaultHost, port: defaultPort, corsOrigins: []string{"https://a.example", "*.b.example"}}},
+		{name: "CORS origins empty", corsOrigins: " , ", want: serverOptions{host: defaultHost, port: defaultPort, authRequired: true}},
+		{name: "CORS origins", corsOrigins: "https://a.example, *.b.example ,", want: serverOptions{host: defaultHost, port: defaultPort, corsOrigins: []string{"https://a.example", "*.b.example"}, authRequired: true}},
+		{name: "auth disabled", auth: "false", want: serverOptions{host: defaultHost, port: defaultPort}},
+		{name: "auth enabled", auth: "true", want: serverOptions{host: defaultHost, port: defaultPort, authRequired: true}},
+		{name: "invalid auth option", auth: "1", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -130,6 +134,7 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 			t.Setenv(logLevelEnvVar, tt.logLevel)
 			t.Setenv(enableTimestampsEnvVar, tt.enableTimestamps)
 			t.Setenv(httpCORSOriginsEnvVar, tt.corsOrigins)
+			t.Setenv(httpAuthEnvVar, tt.auth)
 			got, err := serverOptionsFromEnvironment()
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("serverOptionsFromEnvironment() error = %v, wantErr %v", err, tt.wantErr)

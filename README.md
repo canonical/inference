@@ -78,6 +78,31 @@ intel-onemkl   ✓           ✓           ✓           ✓
 nvidia-gpu     ✓           ✓           ✓           ✓          
 ```
 
+### API authentication
+
+The proxy requires an API key, sent by clients as `Authorization: Bearer <key>`.
+This is the standard "API key" field in OpenAI-compatible clients such as Open WebUI, VS Code and JetBrains IDEs.
+The key is generated automatically and stored in a root-only file.
+
+Show the key:
+
+```console
+sudo inference api-token
+```
+
+Generate a new key, invalidating the old one immediately (no restart needed):
+
+```console
+sudo inference api-token --rotate
+```
+
+> [!WARNING]
+> Disabling authentication lets anyone who can reach the proxy consume the credentials of upstream providers.
+
+```console
+sudo snap set inference http.auth=false
+```
+
 ### Configure browser access
 
 Browsers may only use the proxy from origins listed in `http.cors-allowed-origins`. There is no built-in fallback, so an empty list allows no browser origins. By default, the list contains the localhost origins.
