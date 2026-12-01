@@ -139,7 +139,7 @@ func (s *service) readSharedProviders(ctx context.Context) (connected, existing 
 
 	existing, err = ExistingOpenAIProviders(ctx)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("reading configured OpenAI providers: %w", err)
+		return nil, nil, nil, fmt.Errorf("reading existing OpenAI providers: %w", err)
 	}
 
 	connected, collisions := identifyNamingCollisions(connectedEntries, existing)
