@@ -9,7 +9,7 @@ if [ -z "$(snapctl get http.host)" ]; then
 fi
 
 if [ -z "$(snapctl get http.cors-allowed-origins)" ]; then
-    snapctl set http.cors-allowed-origins="localhost,*.localhost"
+    snapctl set http.cors-allowed-origins="localhost,*.localhost,127.0.0.1,[::1]"
 fi
 
 cp "$SNAP/onboarded-snaps.json" "$SNAP_COMMON/onboarded-snaps.json"

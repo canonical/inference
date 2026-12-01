@@ -790,7 +790,7 @@ func mustJSON(t *testing.T, value string) string {
 	return string(data)
 }
 
-var defaultOrigins = ParseAllowedOrigins("localhost,*.localhost")
+var defaultOrigins = ParseAllowedOrigins("localhost,*.localhost,127.0.0.1,[::1]")
 
 func discardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
