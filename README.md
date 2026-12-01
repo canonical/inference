@@ -80,20 +80,21 @@ nvidia-gpu     ✓           ✓           ✓           ✓
 
 ### Configure browser access
 
-> [!WARNING]
-> By default, only web UIs running on localhost, which are considered trusted, can use the proxy from a browser.
-> Allowing any website to use it is a security risk: if the proxy has credentials configured for upstream inference providers, a malicious website could make requests that consume your tokens and incur charges.
+By default, only web UIs running on localhost (`localhost`, `*.localhost`, `127.0.0.1` and `[::1]`), which are considered trusted, can use the proxy from a browser. Only origins in the `http.cors-allowed-origins` list are allowed; there is no built-in fallback. An empty list allows no browser origins.
 
-To allow any website to use the inference server:
+> [!WARNING]
+> Allowing other websites to use the proxy is a security risk: if the proxy has credentials configured for upstream inference providers, a malicious website could make requests that consume your tokens and incur charges. Only add origins you trust.
+
+The setting is a comma-separated list of origins or patterns. `*` is a wildcard, and an entry without a scheme (for example `chat.example.com`) matches that host on any scheme and port. To allow additional origins, include the defaults as well:
 
 ```console
-sudo snap set inference http.cors-allow-all=true
+sudo snap set inference http.cors-allowed-origins="localhost,*.localhost,127.0.0.1,[::1],https://chat.example.com,https://*.apps.example.com"
 ```
 
-To disable this setting and restore the default:
+To restore the default:
 
 ```console
-sudo snap set inference http.cors-allow-all=false
+sudo snap set inference http.cors-allowed-origins="localhost,*.localhost,127.0.0.1,[::1]"
 ```
 
 ## Local development

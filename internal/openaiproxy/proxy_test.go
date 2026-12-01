@@ -57,7 +57,7 @@ func TestProxyUsesStartupSnapshotAndRewritesQualifiedModel(t *testing.T) {
 	defer upstream.Close()
 
 	lister := &fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/api/v1?source=proxy"}}}
-	handler := NewModelsHandler(lister, upstream.Client(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), false)
+	handler := NewModelsHandler(lister, upstream.Client(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), defaultOrigins)
 	if err := handler.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestProxyLoggingLevels(t *testing.T) {
 					handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{
 						Name:    "provider",
 						BaseURL: "http://test-user:test-password@provider.test/v1?token=private-query#private-fragment",
-					}}}, &http.Client{Transport: transport}, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: level})), false)
+					}}}, &http.Client{Transport: transport}, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: level})), nil)
 					if err := handler.Refresh(context.Background()); err != nil {
 						t.Fatal(err)
 					}
@@ -211,7 +211,7 @@ func TestProxyLoggingLevels(t *testing.T) {
 
 func TestDebugLogsEveryHandledRequest(t *testing.T) {
 	var logs bytes.Buffer
-	handler := NewModelsHandler(&fakeProviders{}, nil, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), false)
+	handler := NewModelsHandler(&fakeProviders{}, nil, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), defaultOrigins)
 	for _, path := range []string{"/", "/v1", "/v1/models", "/v1/models/missing", "/missing", "/v1/chat/completions"} {
 		t.Run(path, func(t *testing.T) {
 			logs.Reset()
@@ -245,7 +245,7 @@ func TestRedactURLErrorOmitsURLCredentialsAndQuery(t *testing.T) {
 
 func TestProxyDoesNotRefreshWithoutSnapshot(t *testing.T) {
 	lister := &fakeProviders{}
-	handler := NewModelsHandler(lister, http.DefaultClient, discardLogger(), false)
+	handler := NewModelsHandler(lister, http.DefaultClient, discardLogger(), defaultOrigins)
 
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(
@@ -278,7 +278,7 @@ func TestProxyRejectsUnqualifiedModel(t *testing.T) {
 	defer upstream.Close()
 
 	lister := &fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/v1"}}}
-	handler := NewModelsHandler(lister, upstream.Client(), discardLogger(), false)
+	handler := NewModelsHandler(lister, upstream.Client(), discardLogger(), defaultOrigins)
 
 	modelsResponse := httptest.NewRecorder()
 	handler.ServeHTTP(modelsResponse, httptest.NewRequest(http.MethodGet, "/v1/models", nil))
@@ -318,7 +318,7 @@ func TestProxyQualifiedModelsDoNotCollideWithNativeModelIDs(t *testing.T) {
 	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{
 		{Name: "first", BaseURL: first.URL + "/v1"},
 		{Name: "second", BaseURL: second.URL + "/v1"},
-	}}, first.Client(), discardLogger(), false)
+	}}, first.Client(), discardLogger(), nil)
 	if err := handler.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -348,13 +348,13 @@ func TestProxyQualifiedModelsDoNotCollideWithNativeModelIDs(t *testing.T) {
 
 func TestProxyFlushesStreamingResponse(t *testing.T) {
 	for _, test := range []struct {
-		name            string
-		origin          string
-		allowOrigin     string
-		allowAllOrigins bool
+		name           string
+		origin         string
+		allowOrigin    string
+		allowedOrigins []string
 	}{
-		{name: "default", origin: "http://localhost:3000", allowOrigin: "http://localhost:3000"},
-		{name: "allow all", origin: "https://client.example", allowOrigin: "*", allowAllOrigins: true},
+		{name: "default", origin: "http://localhost:3000", allowOrigin: "http://localhost:3000", allowedOrigins: defaultOrigins},
+		{name: "configured", origin: "https://client.example", allowOrigin: "https://client.example", allowedOrigins: []string{"https://client.example"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			release := make(chan struct{})
@@ -374,7 +374,7 @@ func TestProxyFlushesStreamingResponse(t *testing.T) {
 			}))
 			defer upstream.Close()
 
-			handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/v1"}}}, upstream.Client(), discardLogger(), test.allowAllOrigins)
+			handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/v1"}}}, upstream.Client(), discardLogger(), test.allowedOrigins)
 
 			if err := handler.Refresh(context.Background()); err != nil {
 				t.Fatal(err)
@@ -426,7 +426,7 @@ func TestProxyFlushesStreamingResponse(t *testing.T) {
 	}
 }
 
-func TestProxyAllowAllOriginsOnUpstreamError(t *testing.T) {
+func TestProxyAllowedOriginOnUpstreamError(t *testing.T) {
 	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
 		if request.URL.Path != "/v1/models" {
 			return nil, errors.New("connection refused")
@@ -438,7 +438,7 @@ func TestProxyAllowAllOriginsOnUpstreamError(t *testing.T) {
 			Request:    request,
 		}, nil
 	})}
-	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: "http://provider.test/v1"}}}, client, discardLogger(), true)
+	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: "http://provider.test/v1"}}}, client, discardLogger(), []string{"https://client.example"})
 	if err := handler.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +449,7 @@ func TestProxyAllowAllOriginsOnUpstreamError(t *testing.T) {
 	if response.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502: %s", response.Code, response.Body.String())
 	}
-	assertCORS(t, response.Header(), "*")
+	assertCORS(t, response.Header(), "https://client.example")
 }
 
 func TestProxyRewritesNonJSONModelRepresentations(t *testing.T) {
@@ -507,7 +507,7 @@ func TestProxyRewritesNonJSONModelRepresentations(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/api/v1?source=proxy"}}}, upstream.Client(), discardLogger(), false)
+	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/api/v1?source=proxy"}}}, upstream.Client(), discardLogger(), defaultOrigins)
 	if err := handler.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -568,13 +568,13 @@ func TestProxyRewritesNonJSONModelRepresentations(t *testing.T) {
 		)
 		request.Header.Set("Connection", "keep-alive, Upgrade")
 		request.Header.Set("Upgrade", "websocket")
-		request.Header.Set("Origin", "http://[::1]:3000")
+		request.Header.Set("Origin", "http://localhost:3000")
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)
 		if response.Code != http.StatusOK {
 			t.Fatalf("status = %d body %s", response.Code, response.Body.String())
 		}
-		assertCORS(t, response.Header(), "http://[::1]:3000")
+		assertCORS(t, response.Header(), "http://localhost:3000")
 		got := <-requests
 		if got.model != "native-model" ||
 			got.path != "/api/v1/realtime/session" ||
@@ -711,7 +711,7 @@ func TestProxyRecoversTruncatedUpstreamStream(t *testing.T) {
 			Request:       request,
 		}, nil
 	})
-	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: "http://provider.test/v1"}}}, &http.Client{Transport: transport}, slog.New(slog.NewTextHandler(&logs, nil)), false)
+	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: "http://provider.test/v1"}}}, &http.Client{Transport: transport}, slog.New(slog.NewTextHandler(&logs, nil)), defaultOrigins)
 	if err := handler.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -789,6 +789,8 @@ func mustJSON(t *testing.T, value string) string {
 	}
 	return string(data)
 }
+
+var defaultOrigins = ParseAllowedOrigins("localhost,*.localhost,127.0.0.1,[::1]")
 
 func discardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))

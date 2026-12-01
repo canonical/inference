@@ -2,8 +2,8 @@
 
 HTTP_HOST="$(snapctl get http.host)"
 HTTP_PORT="$(snapctl get http.port)"
-HTTP_CORS_ALLOW_ALL="$(snapctl get http.cors-allow-all)"
-export HTTP_HOST HTTP_PORT HTTP_CORS_ALLOW_ALL
+HTTP_CORS_ALLOWED_ORIGINS="$(snapctl get http.cors-allowed-origins)"
+export HTTP_HOST HTTP_PORT HTTP_CORS_ALLOWED_ORIGINS
 
 VERBOSE="$(snapctl get verbose)"
 if [ "$VERBOSE" = "true" ]; then
