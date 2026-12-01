@@ -10,8 +10,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var errStorageAccessDenied = errors.New("permission denied. Try again using sudo")
-
 type enableCommand struct {
 	*common.Context
 }
@@ -45,7 +43,7 @@ func (cmd *enableCommand) run(cobraCmd *cobra.Command, args []string) error {
 	changed, err := cmd.Storage.SetProviderEnabled(name, true)
 	if err != nil {
 		if errors.Is(err, fs.ErrPermission) {
-			return errStorageAccessDenied
+			return common.ErrStorageAccessDenied
 		}
 		return fmt.Errorf("updating storage: %w", err)
 	}

@@ -43,7 +43,7 @@ func (cmd *disableCommand) run(cobraCmd *cobra.Command, args []string) error {
 	changed, err := cmd.Storage.SetProviderEnabled(name, false)
 	if err != nil {
 		if errors.Is(err, fs.ErrPermission) {
-			return errStorageAccessDenied
+			return common.ErrStorageAccessDenied
 		}
 		return fmt.Errorf("updating storage: %w", err)
 	}
