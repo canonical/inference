@@ -92,7 +92,6 @@ type service struct {
 	syncStorage        bool
 }
 
-// A nil storage treats every provider as enabled.
 func NewService(
 	catalog *snapcatalog.Reader,
 	snapdClient *snapd.Client,
