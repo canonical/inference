@@ -2,6 +2,8 @@ package commands
 
 import (
 	"bytes"
+	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/canonical/inference/cmd/inference/common"
@@ -165,5 +167,25 @@ func TestProviders_NoInstalledProviders(t *testing.T) {
 				t.Fatalf("stderr = %q, want %q", got, wantStderr)
 			}
 		})
+	}
+}
+
+func TestProvidersListsDisabledProviders(t *testing.T) {
+	f := newDisabledFixture(t)
+
+	if err := execute(Providers(f.ctx), "--format=json"); err != nil {
+		t.Fatal(err)
+	}
+
+	var got providersJSONOutput
+	if err := json.Unmarshal([]byte(f.stdout()), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []providerJSON{
+		{Name: "gemma4", Backend: "snap", Enabled: true},
+		{Name: "qwen3", Backend: "snap", Enabled: false},
+	}
+	if !reflect.DeepEqual(got.Providers, want) {
+		t.Fatalf("providers = %+v, want %+v", got.Providers, want)
 	}
 }
