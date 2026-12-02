@@ -46,7 +46,7 @@ func (f *fakeFile) write(doc *Document) error {
 
 func newTestStorage() (Storage, *fakeFile) {
 	f := &fakeFile{doc: newDocument()}
-	return &fileStorage{file: f}, f
+	return &documentStorage{file: f}, f
 }
 
 func TestNewUsesConfiguredFilePath(t *testing.T) {

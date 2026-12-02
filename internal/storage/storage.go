@@ -18,7 +18,7 @@ type Storage interface {
 	RemoveProvider(name string) error
 }
 
-type fileStorage struct {
+type documentStorage struct {
 	file file
 }
 
@@ -28,10 +28,10 @@ func New() Storage {
 }
 
 func NewWithPath(path string) Storage {
-	return &fileStorage{file: newDiskFile(path)}
+	return &documentStorage{file: newDiskFile(path)}
 }
 
-func (s *fileStorage) GetProviders() (map[string]Provider, error) {
+func (s *documentStorage) GetProviders() (map[string]Provider, error) {
 	doc, err := s.file.read()
 	if err != nil {
 		return nil, fmt.Errorf("reading storage: %w", err)
@@ -39,7 +39,7 @@ func (s *fileStorage) GetProviders() (map[string]Provider, error) {
 	return doc.Providers, nil
 }
 
-func (s *fileStorage) ProviderExists(name string) (bool, error) {
+func (s *documentStorage) ProviderExists(name string) (bool, error) {
 	providers, err := s.GetProviders()
 	if err != nil {
 		return false, err
@@ -48,7 +48,7 @@ func (s *fileStorage) ProviderExists(name string) (bool, error) {
 	return exists, nil
 }
 
-func (s *fileStorage) AddMissingProviders(names []string) error {
+func (s *documentStorage) AddMissingProviders(names []string) error {
 	doc, unlock, err := s.file.readLocked()
 	if err != nil {
 		return fmt.Errorf("reading storage: %w", err)
@@ -75,16 +75,16 @@ func (s *fileStorage) AddMissingProviders(names []string) error {
 	return nil
 }
 
-func (s *fileStorage) EnableProvider(name string) (changed bool, err error) {
+func (s *documentStorage) EnableProvider(name string) (changed bool, err error) {
 	return s.setProviderState(name, true)
 }
 
-func (s *fileStorage) DisableProvider(name string) (changed bool, err error) {
+func (s *documentStorage) DisableProvider(name string) (changed bool, err error) {
 	return s.setProviderState(name, false)
 }
 
 // setProviderState treats a provider missing from the storage as enabled.
-func (s *fileStorage) setProviderState(name string, enabled bool) (changed bool, err error) {
+func (s *documentStorage) setProviderState(name string, enabled bool) (changed bool, err error) {
 	if err := validateProviderName(name); err != nil {
 		return false, err
 	}
@@ -112,7 +112,7 @@ func (s *fileStorage) setProviderState(name string, enabled bool) (changed bool,
 	return changed, nil
 }
 
-func (s *fileStorage) RemoveProvider(name string) error {
+func (s *documentStorage) RemoveProvider(name string) error {
 	doc, unlock, err := s.file.readLocked()
 	if err != nil {
 		return err
