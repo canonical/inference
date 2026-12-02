@@ -92,19 +92,6 @@ func (d *Document) addProvider(name string, provider Provider) error {
 	return nil
 }
 
-func (s *Storage) AddProvider(name string, enabled bool) error {
-	doc, unlock, err := readDocumentLocked(s.Path)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-
-	if err := doc.addProvider(name, Provider{Enabled: enabled}); err != nil {
-		return fmt.Errorf("adding provider: %w", err)
-	}
-	return writeDocument(s.Path, doc)
-}
-
 func (s *Storage) AddMissingProviders(names []string) error {
 	doc, unlock, err := readDocumentLocked(s.Path)
 	if err != nil {

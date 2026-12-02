@@ -215,23 +215,3 @@ func TestRemoveProvider(t *testing.T) {
 		t.Fatalf("got %v, want ErrProviderNotFound", err)
 	}
 }
-
-func TestAddProvider(t *testing.T) {
-	c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
-	if err := c.AddProvider("gemma4", false); err != nil {
-		t.Fatal(err)
-	}
-	providers, err := c.GetProviders()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := (map[string]Provider{"gemma4": {Enabled: false}}); !reflect.DeepEqual(providers, want) {
-		t.Fatalf("got %+v, want %+v", providers, want)
-	}
-	if err := c.AddProvider("gemma4", true); err == nil {
-		t.Fatal("expected error for duplicate provider")
-	}
-	if err := c.AddProvider("../bad", true); err == nil {
-		t.Fatal("expected error for invalid provider name")
-	}
-}
