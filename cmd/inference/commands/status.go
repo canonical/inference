@@ -70,7 +70,7 @@ func (cmd *statusCommand) run(cobraCmd *cobra.Command, _ []string) error {
 		return err
 	}
 	if len(providerIssues) > 0 {
-		_, err = fmt.Fprintln(cmd.Stderr, "\nHint: cannot use some providers, run \"inference debug providers\" for details.")
+		_, err = fmt.Fprintln(cmd.Stderr, "\nHint: Cannot use some providers. Run \"inference debug providers\" for details.")
 	}
 	return err
 }

@@ -121,7 +121,7 @@ func TestStatusPrintsHintWhenProvidersAreRejected(t *testing.T) {
 					t.Errorf("stdout = %q, want no provider problem details (found %q)", stdout.String(), unwanted)
 				}
 			}
-			wantHint := "\nHint: cannot use some providers, run \"inference debug providers\" for details.\n"
+			wantHint := "\nHint: Cannot use some providers. Run \"inference debug providers\" for details.\n"
 			if stderr.String() != wantHint {
 				t.Errorf("stderr = %q, want %q", stderr.String(), wantHint)
 			}
