@@ -8,7 +8,8 @@ if [ -z "$(snapctl get http.host)" ]; then
     snapctl set http.host="127.0.0.1"
 fi
 
-if [ -z "$(snapctl get http.cors-allowed-origins)" ]; then
+# An explicitly empty value is a valid deny-all policy, so check for the key itself.
+if ! snapctl get -d http | grep -q '"cors-allowed-origins"'; then
     snapctl set http.cors-allowed-origins="localhost,*.localhost,127.0.0.1,[::1]"
 fi
 

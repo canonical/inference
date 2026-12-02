@@ -18,6 +18,14 @@ func newMockSnapctl(t *testing.T) (string, string) {
 printf '%s\n' "$*" >> "$SNAPCTL_LOG"
 case "$1" in
     get)
+        if [ "$2" = "-d" ]; then
+            if [ "${TEST_CORS_SET:-}" = "1" ]; then
+                printf '{"cors-allowed-origins": "%s", "host": "h", "port": 1}\n' "$TEST_CORS_ORIGINS"
+            else
+                printf '{"host": "h", "port": 1}\n'
+            fi
+            exit 0
+        fi
         case "$2" in
             http.host) printf '%s\n' "$TEST_HOST" ;;
             http.port) printf '%s\n' "$TEST_PORT" ;;
@@ -95,34 +103,43 @@ func TestPostRefreshHookInitializesMissingConfiguration(t *testing.T) {
 		host        string
 		port        string
 		origins     string
+		corsSet     bool
 		wantSnapctl string
 	}{
 		{
 			name:        "missing configuration",
-			wantSnapctl: "get http.port\nset http.port=8400\nget http.host\nset http.host=127.0.0.1\nget http.cors-allowed-origins\nset http.cors-allowed-origins=localhost,*.localhost,127.0.0.1,[::1]\n",
+			wantSnapctl: "get http.port\nset http.port=8400\nget http.host\nset http.host=127.0.0.1\nget -d http\nset http.cors-allowed-origins=localhost,*.localhost,127.0.0.1,[::1]\n",
 		},
 		{
 			name:        "existing configuration",
 			host:        "0.0.0.0",
 			port:        "9000",
 			origins:     "https://a.example",
-			wantSnapctl: "get http.port\nget http.host\nget http.cors-allowed-origins\n",
+			corsSet:     true,
+			wantSnapctl: "get http.port\nget http.host\nget -d http\n",
 		},
 		{
 			name:        "missing host",
 			port:        "9000",
-			wantSnapctl: "get http.port\nget http.host\nset http.host=127.0.0.1\nget http.cors-allowed-origins\nset http.cors-allowed-origins=localhost,*.localhost,127.0.0.1,[::1]\n",
+			wantSnapctl: "get http.port\nget http.host\nset http.host=127.0.0.1\nget -d http\nset http.cors-allowed-origins=localhost,*.localhost,127.0.0.1,[::1]\n",
 		},
 		{
 			name:        "missing port",
 			host:        "::1",
-			wantSnapctl: "get http.port\nset http.port=8400\nget http.host\nget http.cors-allowed-origins\nset http.cors-allowed-origins=localhost,*.localhost,127.0.0.1,[::1]\n",
+			wantSnapctl: "get http.port\nset http.port=8400\nget http.host\nget -d http\nset http.cors-allowed-origins=localhost,*.localhost,127.0.0.1,[::1]\n",
+		},
+		{
+			name:        "explicitly empty CORS option",
+			host:        "0.0.0.0",
+			port:        "9000",
+			corsSet:     true,
+			wantSnapctl: "get http.port\nget http.host\nget -d http\n",
 		},
 		{
 			name:        "missing CORS option",
 			host:        "0.0.0.0",
 			port:        "9000",
-			wantSnapctl: "get http.port\nget http.host\nget http.cors-allowed-origins\nset http.cors-allowed-origins=localhost,*.localhost,127.0.0.1,[::1]\n",
+			wantSnapctl: "get http.port\nget http.host\nget -d http\nset http.cors-allowed-origins=localhost,*.localhost,127.0.0.1,[::1]\n",
 		},
 	}
 
@@ -135,8 +152,13 @@ func TestPostRefreshHookInitializesMissingConfiguration(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			corsSet := "0"
+			if test.corsSet {
+				corsSet = "1"
+			}
 			command := exec.Command("sh", "hooks/post-refresh")
 			command.Env = append(os.Environ(),
+				"TEST_CORS_SET="+corsSet,
 				"PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"SNAP="+snapDir,
 				"SNAP_COMMON="+commonDir,
