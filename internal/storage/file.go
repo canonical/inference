@@ -9,8 +9,30 @@ import (
 	"syscall"
 )
 
-func readDocument(path string) (*Document, error) {
-	path = os.ExpandEnv(path)
+// The file path is expanded against the snap environment when read or written.
+const (
+	filePathEnvVar  = "INFERENCE_STORAGE_FILE"
+	defaultFilePath = "$SNAP_DATA/storage.json"
+)
+
+type diskFile struct {
+	path string
+}
+
+func newDiskFile(path string) *diskFile {
+	return &diskFile{path: path}
+}
+
+func filePath() string {
+	customFilePath := os.Getenv(filePathEnvVar)
+	if customFilePath != "" {
+		return os.ExpandEnv(customFilePath)
+	}
+	return os.ExpandEnv(defaultFilePath)
+}
+
+func (f *diskFile) read() (*Document, error) {
+	path := os.ExpandEnv(f.path)
 
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -27,8 +49,8 @@ func readDocument(path string) (*Document, error) {
 	return &doc, nil
 }
 
-func writeDocument(path string, doc *Document) error {
-	path = os.ExpandEnv(path)
+func (f *diskFile) write(doc *Document) error {
+	path := os.ExpandEnv(f.path)
 	data, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encoding storage: %w", err)
@@ -40,31 +62,31 @@ func writeDocument(path string, doc *Document) error {
 	return nil
 }
 
-func lockDocument(path string) (func(), error) {
-	path = os.ExpandEnv(path)
+func (f *diskFile) lock() (func(), error) {
+	path := os.ExpandEnv(f.path)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
-	file, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	lockFile, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
-		_ = file.Close()
+	if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX); err != nil {
+		_ = lockFile.Close()
 		return nil, err
 	}
 	return func() {
-		_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
-		_ = file.Close()
+		_ = syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN)
+		_ = lockFile.Close()
 	}, nil
 }
 
-func readDocumentLocked(path string) (*Document, func(), error) {
-	unlock, err := lockDocument(path)
+func (f *diskFile) readLocked() (*Document, func(), error) {
+	unlock, err := f.lock()
 	if err != nil {
 		return nil, nil, fmt.Errorf("locking storage: %w", err)
 	}
-	doc, err := readDocument(path)
+	doc, err := f.read()
 	if err != nil {
 		unlock()
 		return nil, nil, fmt.Errorf("reading storage: %w", err)
@@ -73,30 +95,30 @@ func readDocumentLocked(path string) (*Document, func(), error) {
 }
 
 func replaceFile(path string, data []byte, mode os.FileMode) (err error) {
-	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
+	tempFile, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return err
 	}
-	tempPath := file.Name()
+	tempPath := tempFile.Name()
 	defer func() {
 		if removeErr := os.Remove(tempPath); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 			err = errors.Join(err, fmt.Errorf("removing temporary storage file: %w", removeErr))
 		}
 	}()
 
-	if err := file.Chmod(mode); err != nil {
-		_ = file.Close()
+	if err := tempFile.Chmod(mode); err != nil {
+		_ = tempFile.Close()
 		return err
 	}
-	if _, err := file.Write(data); err != nil {
-		_ = file.Close()
+	if _, err := tempFile.Write(data); err != nil {
+		_ = tempFile.Close()
 		return err
 	}
-	if err := file.Sync(); err != nil {
-		_ = file.Close()
+	if err := tempFile.Sync(); err != nil {
+		_ = tempFile.Close()
 		return err
 	}
-	if err := file.Close(); err != nil {
+	if err := tempFile.Close(); err != nil {
 		return err
 	}
 	return os.Rename(tempPath, path)

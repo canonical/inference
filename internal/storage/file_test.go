@@ -10,6 +10,29 @@ import (
 	"time"
 )
 
+func TestFilePath(t *testing.T) {
+	snapData := t.TempDir()
+	customPath := filepath.Join(t.TempDir(), "custom.json")
+	t.Setenv("SNAP_DATA", snapData)
+
+	for _, tt := range []struct {
+		name string
+		path string
+		want string
+	}{
+		{name: "default", want: filepath.Join(snapData, "storage.json")},
+		{name: "custom", path: customPath, want: customPath},
+		{name: "expanded custom", path: "$SNAP_DATA/custom.json", want: filepath.Join(snapData, "custom.json")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(filePathEnvVar, tt.path)
+			if got := filePath(); got != tt.want {
+				t.Fatalf("filePath() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestWriteThenReadRoundTrips(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "storage.json")
 	want := &Document{
@@ -19,10 +42,11 @@ func TestWriteThenReadRoundTrips(t *testing.T) {
 		},
 	}
 
-	if err := writeDocument(path, want); err != nil {
+	f := newDiskFile(path)
+	if err := f.write(want); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	got, err := readDocument(path)
+	got, err := f.read()
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
@@ -36,10 +60,11 @@ func TestWriteReplacesExistingFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeDocument(path, &Document{Providers: map[string]Provider{"a": {Enabled: true}}}); err != nil {
+	f := newDiskFile(path)
+	if err := f.write(&Document{Providers: map[string]Provider{"a": {Enabled: true}}}); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	got, err := readDocument(path)
+	got, err := f.read()
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
@@ -62,7 +87,7 @@ func TestWriteCleansUpTemporaryFileOnRenameFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := writeDocument(path, &Document{}); err == nil {
+	if err := newDiskFile(path).write(&Document{}); err == nil {
 		t.Fatal("expected error when replacing a directory")
 	}
 
@@ -75,31 +100,31 @@ func TestWriteCleansUpTemporaryFileOnRenameFailure(t *testing.T) {
 	}
 }
 
-func TestLockAndReadDocumentReleasesLockOnReadError(t *testing.T) {
+func TestReadLockedReleasesLockOnReadError(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "storage.json")
 	if err := os.WriteFile(path, []byte("not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := readDocumentLocked(path); err == nil {
+	if _, _, err := newDiskFile(path).readLocked(); err == nil {
 		t.Fatal("expected error for invalid JSON")
 	}
 
-	file, err := os.OpenFile(path+".lock", os.O_RDWR, 0)
+	lockFile, err := os.OpenFile(path+".lock", os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := file.Close(); err != nil {
+		if err := lockFile.Close(); err != nil {
 			t.Errorf("closing lock file: %v", err)
 		}
 	})
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		t.Fatalf("lock was not released after read error: %v", err)
 	}
 }
 
-func TestReadDocumentMissingFileReturnsEmptyDocument(t *testing.T) {
-	doc, err := readDocument(filepath.Join(t.TempDir(), "missing.json"))
+func TestReadMissingFileReturnsEmptyDocument(t *testing.T) {
+	doc, err := newDiskFile(filepath.Join(t.TempDir(), "missing.json")).read()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,33 +133,34 @@ func TestReadDocumentMissingFileReturnsEmptyDocument(t *testing.T) {
 	}
 }
 
-func TestReadDocumentInvalidJSON(t *testing.T) {
+func TestReadInvalidJSON(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "storage.json")
 	if err := os.WriteFile(path, []byte("not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readDocument(path); err == nil {
+	if _, err := newDiskFile(path).read(); err == nil {
 		t.Fatal("expected error for invalid JSON")
 	}
 }
 
-func TestReadDocumentUnreadableFile(t *testing.T) {
-	if _, err := readDocument(t.TempDir()); err == nil {
+func TestReadUnreadableFile(t *testing.T) {
+	if _, err := newDiskFile(t.TempDir()).read(); err == nil {
 		t.Fatal("expected error when reading a directory")
 	}
 }
 
-func TestReadDocumentExpandsEnvironment(t *testing.T) {
+func TestDiskFileExpandsEnvironment(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("SNAP_DATA", dir)
+	f := newDiskFile("$SNAP_DATA/storage.json")
 	want := &Document{Providers: map[string]Provider{"gemma4": {Enabled: true}}}
-	if err := writeDocument("$SNAP_DATA/storage.json", want); err != nil {
+	if err := f.write(want); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "storage.json")); err != nil {
 		t.Fatalf("storage file not written at expanded path: %v", err)
 	}
-	got, err := readDocument("$SNAP_DATA/storage.json")
+	got, err := f.read()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,9 +169,9 @@ func TestReadDocumentExpandsEnvironment(t *testing.T) {
 	}
 }
 
-func TestWriteDocumentFormat(t *testing.T) {
+func TestWriteFormat(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "storage.json")
-	if err := writeDocument(path, &Document{Providers: map[string]Provider{"gemma4": {Enabled: true}}}); err != nil {
+	if err := newDiskFile(path).write(&Document{Providers: map[string]Provider{"gemma4": {Enabled: true}}}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)
@@ -165,16 +191,16 @@ func TestWriteDocumentFormat(t *testing.T) {
 	}
 }
 
-func TestWriteDocumentMissingDirectory(t *testing.T) {
+func TestWriteMissingDirectory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing", "storage.json")
-	if err := writeDocument(path, &Document{}); err == nil {
+	if err := newDiskFile(path).write(&Document{}); err == nil {
 		t.Fatal("expected error when parent directory is missing")
 	}
 }
 
-func TestLockDocumentCreatesParentDirectory(t *testing.T) {
+func TestLockCreatesParentDirectory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "storage.json")
-	unlock, err := lockDocument(path)
+	unlock, err := newDiskFile(path).lock()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,16 +210,16 @@ func TestLockDocumentCreatesParentDirectory(t *testing.T) {
 	}
 }
 
-func TestLockDocumentIsExclusive(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "storage.json")
-	unlock, err := lockDocument(path)
+func TestLockIsExclusive(t *testing.T) {
+	f := newDiskFile(filepath.Join(t.TempDir(), "storage.json"))
+	unlock, err := f.lock()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	acquired := make(chan struct{})
 	go func() {
-		unlockSecond, err := lockDocument(path)
+		unlockSecond, err := f.lock()
 		if err != nil {
 			t.Error(err)
 			close(acquired)
@@ -216,24 +242,25 @@ func TestLockDocumentIsExclusive(t *testing.T) {
 	}
 }
 
-func TestLockDocumentFailsWhenDirectoryCannotBeCreated(t *testing.T) {
+func TestLockFailsWhenDirectoryCannotBeCreated(t *testing.T) {
 	blocker := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lockDocument(filepath.Join(blocker, "storage.json")); err == nil {
+	if _, err := newDiskFile(filepath.Join(blocker, "storage.json")).lock(); err == nil {
 		t.Fatal("expected error")
 	}
 }
 
-func TestReadDocumentLockedReturnsDocumentAndHoldsLock(t *testing.T) {
+func TestReadLockedReturnsDocumentAndHoldsLock(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "storage.json")
+	f := newDiskFile(path)
 	want := &Document{Providers: map[string]Provider{"gemma4": {Enabled: false}}}
-	if err := writeDocument(path, want); err != nil {
+	if err := f.write(want); err != nil {
 		t.Fatal(err)
 	}
 
-	got, unlock, err := readDocumentLocked(path)
+	got, unlock, err := f.readLocked()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,20 +268,20 @@ func TestReadDocumentLockedReturnsDocumentAndHoldsLock(t *testing.T) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 
-	file, err := os.OpenFile(path+".lock", os.O_RDWR, 0)
+	lockFile, err := os.OpenFile(path+".lock", os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := file.Close(); err != nil {
+		if err := lockFile.Close(); err != nil {
 			t.Errorf("closing lock file: %v", err)
 		}
 	})
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); !errors.Is(err, syscall.EWOULDBLOCK) {
+	if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); !errors.Is(err, syscall.EWOULDBLOCK) {
 		t.Fatalf("flock error = %v, want EWOULDBLOCK while lock is held", err)
 	}
 	unlock()
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		t.Fatalf("lock not released: %v", err)
 	}
 }

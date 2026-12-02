@@ -9,26 +9,15 @@ import (
 	"testing"
 )
 
-func TestNew(t *testing.T) {
-	snapData := t.TempDir()
-	customPath := filepath.Join(t.TempDir(), "custom.json")
-	t.Setenv("SNAP_DATA", snapData)
+func TestNewUsesConfiguredFilePath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "custom.json")
+	t.Setenv(filePathEnvVar, path)
 
-	for _, tt := range []struct {
-		name string
-		path string
-		want string
-	}{
-		{name: "default", want: filepath.Join(snapData, "storage.json")},
-		{name: "custom", path: customPath, want: customPath},
-		{name: "expanded custom", path: "$SNAP_DATA/custom.json", want: filepath.Join(snapData, "custom.json")},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv(filePathEnvVar, tt.path)
-			if got := New().(*fileStorage).path; got != tt.want {
-				t.Fatalf("Path = %q, want %q", got, tt.want)
-			}
-		})
+	if err := New().AddMissingProviders([]string{"gemma4"}); err != nil {
+		t.Fatalf("AddMissingProviders: %v", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("storage file not written at the configured path: %v", err)
 	}
 }
 
@@ -37,7 +26,7 @@ func TestStorageGetProvidersReloadsFile(t *testing.T) {
 	c := NewWithPath(path)
 	for _, enabled := range []bool{true, false} {
 		want := map[string]Provider{"remote": {Enabled: enabled}}
-		if err := writeDocument(path, &Document{Providers: want}); err != nil {
+		if err := newDiskFile(path).write(&Document{Providers: want}); err != nil {
 			t.Fatalf("write: %v", err)
 		}
 		got, err := c.GetProviders()
@@ -88,7 +77,7 @@ func TestEnableAndDisableProviderValidateName(t *testing.T) {
 	}
 }
 
-func TestReadInvalidJSON(t *testing.T) {
+func TestGetProvidersFailsOnInvalidJSON(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "storage.json")
 	if err := os.WriteFile(path, []byte("not json"), 0o644); err != nil {
 		t.Fatal(err)

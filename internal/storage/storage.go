@@ -4,7 +4,6 @@ package storage
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 )
 
@@ -15,12 +14,6 @@ type Document struct {
 type Provider struct {
 	Enabled bool `json:"enabled"`
 }
-
-// The file path is expanded against the snap environment when read or written.
-const (
-	filePathEnvVar  = "INFERENCE_STORAGE_FILE"
-	defaultFilePath = "$SNAP_DATA/storage.json"
-)
 
 var ErrProviderNotFound = errors.New("does not exist")
 var ErrProviderAlreadyExists = errors.New("already exists")
@@ -35,7 +28,7 @@ type Storage interface {
 }
 
 type fileStorage struct {
-	path string
+	file *diskFile
 }
 
 // New returns a Storage backed by the default file path.
@@ -44,21 +37,13 @@ func New() Storage {
 }
 
 func NewWithPath(path string) Storage {
-	return &fileStorage{path: path}
+	return &fileStorage{file: newDiskFile(path)}
 }
 
 func newDocument() Document {
 	return Document{
 		Providers: make(map[string]Provider),
 	}
-}
-
-func filePath() string {
-	customFilePath := os.Getenv(filePathEnvVar)
-	if customFilePath != "" {
-		return os.ExpandEnv(customFilePath)
-	}
-	return os.ExpandEnv(defaultFilePath)
 }
 
 func validateProviderName(name string) error {
@@ -72,7 +57,7 @@ func validateProviderName(name string) error {
 }
 
 func (s *fileStorage) GetProviders() (map[string]Provider, error) {
-	doc, err := readDocument(s.path)
+	doc, err := s.file.read()
 	if err != nil {
 		return nil, fmt.Errorf("reading storage: %w", err)
 	}
@@ -106,7 +91,7 @@ func (d *Document) addProvider(name string, provider Provider) error {
 }
 
 func (s *fileStorage) AddMissingProviders(names []string) error {
-	doc, unlock, err := readDocumentLocked(s.path)
+	doc, unlock, err := s.file.readLocked()
 	if err != nil {
 		return fmt.Errorf("reading storage: %w", err)
 	}
@@ -125,7 +110,7 @@ func (s *fileStorage) AddMissingProviders(names []string) error {
 	}
 
 	if changed {
-		if err := writeDocument(s.path, doc); err != nil {
+		if err := s.file.write(doc); err != nil {
 			return fmt.Errorf("writing storage: %w", err)
 		}
 	}
@@ -145,7 +130,7 @@ func (s *fileStorage) setProviderState(name string, enabled bool) (changed bool,
 	if err := validateProviderName(name); err != nil {
 		return false, err
 	}
-	doc, unlock, err := readDocumentLocked(s.path)
+	doc, unlock, err := s.file.readLocked()
 	if err != nil {
 		return false, err
 	}
@@ -163,14 +148,14 @@ func (s *fileStorage) setProviderState(name string, enabled bool) (changed bool,
 		doc.Providers = make(map[string]Provider)
 	}
 	doc.Providers[name] = Provider{Enabled: enabled}
-	if err := writeDocument(s.path, doc); err != nil {
+	if err := s.file.write(doc); err != nil {
 		return false, err
 	}
 	return changed, nil
 }
 
 func (s *fileStorage) RemoveProvider(name string) error {
-	doc, unlock, err := readDocumentLocked(s.path)
+	doc, unlock, err := s.file.readLocked()
 	if err != nil {
 		return err
 	}
@@ -180,7 +165,7 @@ func (s *fileStorage) RemoveProvider(name string) error {
 		return fmt.Errorf("provider %s %w", name, ErrProviderNotFound)
 	}
 	delete(doc.Providers, name)
-	if err := writeDocument(s.path, doc); err != nil {
+	if err := s.file.write(doc); err != nil {
 		return fmt.Errorf("writing storage: %w", err)
 	}
 	return nil
