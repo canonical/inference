@@ -68,7 +68,8 @@ func main() {
 	go refreshCatalogPeriodically(ctx, catalogRefreshInterval, logger)
 
 	snapdClient := snapd.NewClient()
-	providerService := providers.NewSyncingService(catalog, snapdClient, providerRoot, storage.New())
+	providerService := providers.NewService(catalog, snapdClient, providerRoot, storage.New())
+	providerService.EnableStorageSync()
 
 	handler := openaiproxy.NewModelsHandler(providerService, newUpstreamClient(), logger)
 	if err := handler.Refresh(ctx); err != nil {

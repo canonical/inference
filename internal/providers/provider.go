@@ -83,6 +83,7 @@ type Service interface {
 	ListInstalled(ctx context.Context) ([]Provider, error)
 	Find(ctx context.Context, name string) (Provider, error)
 	Issues(ctx context.Context) ([]Issue, error)
+	EnableStorageSync()
 }
 
 type service struct {
@@ -99,17 +100,7 @@ func NewService(
 	shareProvidersPath string,
 	storage *storage.Storage,
 ) Service {
-	return newService(catalog, snapdClient, shareProvidersPath, storage, false)
-}
-
-// NewSyncingService also adds connected providers to the storage during discovery, which requires write access to it.
-func NewSyncingService(
-	catalog *snapcatalog.Reader,
-	snapdClient *snapd.Client,
-	shareProvidersPath string,
-	storage *storage.Storage,
-) Service {
-	return newService(catalog, snapdClient, shareProvidersPath, storage, true)
+	return newService(catalog, snapdClient, shareProvidersPath, storage)
 }
 
 func newService(
@@ -117,15 +108,17 @@ func newService(
 	snapdClient *snapd.Client,
 	shareProvidersPath string,
 	storage *storage.Storage,
-	syncStorage bool,
 ) Service {
 	return &service{
 		catalog:            catalog,
 		snapdClient:        snapdClient,
 		shareProvidersPath: shareProvidersPath,
 		storage:            storage,
-		syncStorage:        syncStorage,
 	}
+}
+
+func (s *service) EnableStorageSync() {
+	s.syncStorage = true
 }
 
 func (s *service) Find(ctx context.Context, name string) (Provider, error) {
