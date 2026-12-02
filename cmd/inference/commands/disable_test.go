@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/canonical/inference/cmd/inference/common"
 	"github.com/canonical/inference/internal/snapd"
 )
 
@@ -80,6 +81,9 @@ func TestDisableRejectsUnknownAndNotInstalledProviders(t *testing.T) {
 func TestDisableSkipsDiscoveryWhenServiceIsInactive(t *testing.T) {
 	f := newEnableFixture(t)
 	f.ctx.SnapdClient = newEnableSnapdClient(t, map[string]string{"gemma4": snapd.SnapStatusActive}, false)
+
+	t.Setenv("SNAP_INSTANCE_NAME", common.InferenceSnapName)
+	f.ctx.SnapdClient = newEnableSnapdClient(t, map[string]string{"gemma4": snapd.SnapStatusActive, common.InferenceSnapName: snapd.ServiceStatusInactive}, false)
 
 	if err := execute(Disable(f.ctx), "gemma4"); err != nil {
 		t.Fatalf("disable: %v", err)

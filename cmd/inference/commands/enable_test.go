@@ -154,7 +154,8 @@ func TestEnableSkipsDiscoveryWhenServiceIsInactive(t *testing.T) {
 	if _, err := f.storage.SetProviderEnabled("gemma4", false); err != nil {
 		t.Fatal(err)
 	}
-	f.ctx.SnapdClient = newEnableSnapdClient(t, map[string]string{"gemma4": snapd.SnapStatusActive}, false)
+	t.Setenv("SNAP_INSTANCE_NAME", common.InferenceSnapName)
+	f.ctx.SnapdClient = newEnableSnapdClient(t, map[string]string{"gemma4": snapd.SnapStatusActive, common.InferenceSnapName: snapd.ServiceStatusInactive}, false)
 
 	if err := execute(Enable(f.ctx), "gemma4"); err != nil {
 		t.Fatalf("enable: %v", err)
