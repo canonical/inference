@@ -105,10 +105,10 @@ func (s *Storage) AddProvider(name string, enabled bool) error {
 	return writeDocument(s.Path, doc)
 }
 
-func (s *Storage) AddMissingProviders(names []string) (map[string]Provider, error) {
+func (s *Storage) AddMissingProviders(names []string) error {
 	doc, unlock, err := readDocumentLocked(s.Path)
 	if err != nil {
-		return nil, err
+		return fmt.Errorf("reading storage: %w", err)
 	}
 	defer unlock()
 
@@ -119,17 +119,17 @@ func (s *Storage) AddMissingProviders(names []string) (map[string]Provider, erro
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("adding provider %s: %w", name, err)
+			return fmt.Errorf("adding provider %s: %w", name, err)
 		}
 		changed = true
 	}
 
 	if changed {
 		if err := writeDocument(s.Path, doc); err != nil {
-			return nil, err
+			return fmt.Errorf("writing storage: %w", err)
 		}
 	}
-	return doc.Providers, nil
+	return nil
 }
 
 // SetProviderEnabled treats a provider missing from the storage as enabled.

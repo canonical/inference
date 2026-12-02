@@ -182,9 +182,21 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 		return nil, err
 	}
 
-	storedProviders, err := s.storedProviders(connectedProviders)
-	if err != nil {
-		return nil, err
+	var storedProviders map[string]storage.Provider
+	if s.storage != nil {
+		if s.syncStorage {
+			names := make([]string, len(connectedProviders))
+			for i, provider := range connectedProviders {
+				names[i] = provider.Name
+			}
+			if err := s.storage.AddMissingProviders(names); err != nil {
+				return nil, fmt.Errorf("syncing provider storage: %w", err)
+			}
+		}
+		storedProviders, err = s.storage.GetProviders()
+		if err != nil {
+			return nil, fmt.Errorf("reading provider storage: %w", err)
+		}
 	}
 	// Union catalog and connected inference snap providers
 	merged := make(map[ProviderIdentity]Provider)
@@ -236,28 +248,6 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 		return result[i].Backend < result[j].Backend
 	})
 	return result, nil
-}
-
-func (s *service) storedProviders(connected []Provider) (map[string]storage.Provider, error) {
-	if s.storage == nil {
-		return nil, nil
-	}
-	if !s.syncStorage {
-		storedProviders, err := s.storage.GetProviders()
-		if err != nil {
-			return nil, fmt.Errorf("reading provider storage: %w", err)
-		}
-		return storedProviders, nil
-	}
-	names := make([]string, len(connected))
-	for i, provider := range connected {
-		names[i] = provider.Name
-	}
-	storedProviders, err := s.storage.AddMissingProviders(names)
-	if err != nil {
-		return nil, fmt.Errorf("syncing provider storage: %w", err)
-	}
-	return storedProviders, nil
 }
 
 func snapProviderLifecycleState(ctx context.Context, snapdClient *snapd.Client, name string) (LifecycleState, error) {
