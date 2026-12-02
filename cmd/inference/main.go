@@ -23,6 +23,7 @@ const (
 
 	basicsGroupID    = "basics"
 	providersGroupID = "providers"
+	debugGroupID     = "debug"
 )
 
 func init() {
@@ -104,6 +105,9 @@ func root(ctx *common.Context) *cobra.Command {
 		commands.Remove(ctx),
 		commands.Enable(ctx),
 		commands.Disable(ctx),
+	)
+	addCommandGroup(cmd, debugGroupID, "Troubleshooting:",
+		commands.Debug(ctx),
 	)
 	return cmd
 }

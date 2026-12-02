@@ -6,8 +6,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/canonical/inference/cmd/inference/common"
@@ -90,6 +92,44 @@ func TestStatusUsesSnapInstanceName(t *testing.T) {
 	}
 }
 
+func TestStatusPrintsHintWhenProvidersAreRejected(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "provider-1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	providerDir := filepath.Join(root, "provider-2")
+	if err := os.Mkdir(providerDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(providerDir, "provider.env"), []byte("SNAP_NAME=gemma4\nUNIX_SOCKET=x.sock\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, format := range []string{"yaml", "json"} {
+		t.Run(format, func(t *testing.T) {
+			t.Setenv("SNAP", "")
+			t.Setenv("SNAP_INSTANCE_NAME", "")
+			ctx, stdout, stderr := newTestContext()
+			ctx.SnapdClient = statusSnapdClient(t, common.InferenceSnapName, true)
+			ctx.SnapCatalog = &snapcatalog.Reader{}
+			ctx.ShareProvidersPath = root
+			if err := execute(Status(ctx), "--format="+format); err != nil {
+				t.Fatal(err)
+			}
+
+			for _, unwanted := range []string{"gemma4", "provider-1", "provider-2", "Cannot use", "warnings", "OPENAI_BASE_URL"} {
+				if strings.Contains(stdout.String(), unwanted) {
+					t.Errorf("stdout = %q, want no provider problem details (found %q)", stdout.String(), unwanted)
+				}
+			}
+			wantHint := "\nHint: Cannot use some providers. Run \"inference debug providers\" for details.\n"
+			if stderr.String() != wantHint {
+				t.Errorf("stderr = %q, want %q", stderr.String(), wantHint)
+			}
+		})
+	}
+}
+
 func TestProxyOpenAIBaseURL(t *testing.T) {
 	got := (&statusCommand{Context: &common.Context{
 		HTTPHost: "::1",
@@ -141,13 +181,16 @@ func TestStatusOmitsDisabledProviders(t *testing.T) {
 	f := newDisabledFixture(t)
 	cmd := &statusCommand{Context: f.ctx}
 
-	health, err := cmd.providerHealth(t.Context())
+	health, issues, err := cmd.providerStatus(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	if want := map[string]string{"gemma4": "ok"}; !reflect.DeepEqual(health, want) {
 		t.Fatalf("health = %v, want %v", health, want)
+	}
+	if len(issues) != 0 {
+		t.Fatalf("issues = %v, want none", issues)
 	}
 	if f.qwenRequests.Load() != 0 {
 		t.Fatalf("disabled provider was queried %d times", f.qwenRequests.Load())
