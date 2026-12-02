@@ -19,7 +19,7 @@ func Enable(ctx *common.Context) *cobra.Command {
 	return &cobra.Command{
 		Use:               "enable <provider>",
 		Short:             "Enable a provider",
-		Long:              "Enable an installed provider so its models are visible and usage is allowed.",
+		Long:              "Enable a provider to make it available to the Inference Manager.",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: common.CompleteSnapNames,
 		SilenceUsage:      true,
