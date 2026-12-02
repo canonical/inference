@@ -460,7 +460,7 @@ func TestProxyFollowsProviderEnabledSettingOnRefresh(t *testing.T) {
 		t.Fatalf("chat status = %d, want 200", code)
 	}
 
-	if _, err := storage.SetProviderEnabled("gemma4", false); err != nil {
+	if _, err := storage.DisableProvider("gemma4"); err != nil {
 		t.Fatal(err)
 	}
 	if got := listModels(); len(got) != 0 {
@@ -473,7 +473,7 @@ func TestProxyFollowsProviderEnabledSettingOnRefresh(t *testing.T) {
 		t.Fatalf("upstream received %d chat requests, want 1", chatRequests.Load())
 	}
 
-	if _, err := storage.SetProviderEnabled("gemma4", true); err != nil {
+	if _, err := storage.EnableProvider("gemma4"); err != nil {
 		t.Fatal(err)
 	}
 	if got := listModels(); len(got) != 1 {

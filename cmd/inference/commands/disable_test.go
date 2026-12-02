@@ -47,7 +47,7 @@ func TestDisableThenEnable(t *testing.T) {
 
 func TestDisableAlreadyDisabledSucceeds(t *testing.T) {
 	f := newEnableFixture(t)
-	if _, err := f.storage.SetProviderEnabled("gemma4", false); err != nil {
+	if _, err := f.storage.DisableProvider("gemma4"); err != nil {
 		t.Fatal(err)
 	}
 

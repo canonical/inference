@@ -309,7 +309,7 @@ func newDisabledFixture(t *testing.T) disabledFixture {
 	})
 	ctx.ShareProvidersPath = root
 	ctx.Storage = &storage.Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
-	if _, err := ctx.Storage.SetProviderEnabled("qwen3", false); err != nil {
+	if _, err := ctx.Storage.DisableProvider("qwen3"); err != nil {
 		t.Fatal(err)
 	}
 

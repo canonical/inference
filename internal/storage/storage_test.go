@@ -60,7 +60,7 @@ func TestStorageMissingFileReturnsEmptyProviders(t *testing.T) {
 	}
 }
 
-func TestSetProviderEnabledValidatesName(t *testing.T) {
+func TestEnableAndDisableProviderValidateName(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
 		wantErr bool
@@ -77,9 +77,11 @@ func TestSetProviderEnabledValidatesName(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
-			_, err := c.SetProviderEnabled(tt.name, true)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("SetProviderEnabled error = %v, wantErr %t", err, tt.wantErr)
+			if _, err := c.EnableProvider(tt.name); (err != nil) != tt.wantErr {
+				t.Fatalf("EnableProvider error = %v, wantErr %t", err, tt.wantErr)
+			}
+			if _, err := c.DisableProvider(tt.name); (err != nil) != tt.wantErr {
+				t.Fatalf("DisableProvider error = %v, wantErr %t", err, tt.wantErr)
 			}
 		})
 	}
@@ -117,7 +119,7 @@ func TestProviderJSONContract(t *testing.T) {
 
 func TestAddMissingProviders(t *testing.T) {
 	c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
-	if _, err := c.SetProviderEnabled("existing", false); err != nil {
+	if _, err := c.DisableProvider("existing"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -171,31 +173,39 @@ func TestAddMissingProvidersRejectsInvalidNames(t *testing.T) {
 	}
 }
 
-func TestSetProviderEnabled(t *testing.T) {
+func TestEnableAndDisableProvider(t *testing.T) {
 	c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
 
 	for _, step := range []struct {
-		enabled     bool
+		enable      bool
 		wantChanged bool
 	}{
-		{enabled: true, wantChanged: false},
-		{enabled: false, wantChanged: true},
-		{enabled: false, wantChanged: false},
-		{enabled: true, wantChanged: true},
+		{enable: true, wantChanged: false},
+		{enable: false, wantChanged: true},
+		{enable: false, wantChanged: false},
+		{enable: true, wantChanged: true},
 	} {
-		changed, err := c.SetProviderEnabled("gemma4", step.enabled)
+		var (
+			changed bool
+			err     error
+		)
+		if step.enable {
+			changed, err = c.EnableProvider("gemma4")
+		} else {
+			changed, err = c.DisableProvider("gemma4")
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
 		if changed != step.wantChanged {
-			t.Fatalf("SetProviderEnabled(%t) changed = %t, want %t", step.enabled, changed, step.wantChanged)
+			t.Fatalf("enable=%t changed = %t, want %t", step.enable, changed, step.wantChanged)
 		}
 		providers, err := c.GetProviders()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if providers["gemma4"].Enabled != step.enabled {
-			t.Fatalf("enabled = %t, want %t", providers["gemma4"].Enabled, step.enabled)
+		if providers["gemma4"].Enabled != step.enable {
+			t.Fatalf("enabled = %t, want %t", providers["gemma4"].Enabled, step.enable)
 		}
 	}
 }

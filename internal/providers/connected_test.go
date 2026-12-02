@@ -369,7 +369,7 @@ func TestListSyncsConnectedProvidersIntoStorage(t *testing.T) {
 	})
 	want := map[string]storage.Provider{"a": {Enabled: false}, "b": {Enabled: true}}
 	storage := &storage.Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
-	if _, err := storage.SetProviderEnabled("a", false); err != nil {
+	if _, err := storage.DisableProvider("a"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -405,7 +405,13 @@ func TestListReadsStorageOnEveryCall(t *testing.T) {
 	service := newService(catalog, client, root, storage)
 
 	for _, enabled := range []bool{true, false, true} {
-		if _, err := storage.SetProviderEnabled("a", enabled); err != nil {
+		var err error
+		if enabled {
+			_, err = storage.EnableProvider("a")
+		} else {
+			_, err = storage.DisableProvider("a")
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 		provider, err := service.Find(context.Background(), "a")
@@ -422,7 +428,7 @@ func TestListKeepsDisabledProvidersInstalled(t *testing.T) {
 	catalog := snapcatalog.WriteFakeCatalog(t, `[{"snap":"a","model_name":"A","repo_url":"https://example.com/a"}]`)
 	client, _ := snapd.NewFakeServer(t, map[string]string{"a": snapd.SnapStatusActive})
 	storage := &storage.Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
-	if _, err := storage.SetProviderEnabled("a", false); err != nil {
+	if _, err := storage.DisableProvider("a"); err != nil {
 		t.Fatal(err)
 	}
 

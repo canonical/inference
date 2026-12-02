@@ -97,7 +97,7 @@ func setDaemonAddress(t *testing.T, ctx *common.Context, rawURL string) {
 
 func TestEnableDisabledProvider(t *testing.T) {
 	f := newEnableFixture(t)
-	if _, err := f.storage.SetProviderEnabled("gemma4", false); err != nil {
+	if _, err := f.storage.DisableProvider("gemma4"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -151,7 +151,7 @@ func TestEnableRejectsUnknownAndNotInstalledProviders(t *testing.T) {
 
 func TestEnableSkipsDiscoveryWhenServiceIsInactive(t *testing.T) {
 	f := newEnableFixture(t)
-	if _, err := f.storage.SetProviderEnabled("gemma4", false); err != nil {
+	if _, err := f.storage.DisableProvider("gemma4"); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("SNAP_INSTANCE_NAME", common.InferenceSnapName)
@@ -174,7 +174,7 @@ func TestEnableSkipsDiscoveryWhenServiceIsInactive(t *testing.T) {
 
 func TestEnableWarnsWhenDiscoveryFails(t *testing.T) {
 	f := newEnableFixture(t)
-	if _, err := f.storage.SetProviderEnabled("gemma4", false); err != nil {
+	if _, err := f.storage.DisableProvider("gemma4"); err != nil {
 		t.Fatal(err)
 	}
 	f.ctx.HTTPPort = "1"
@@ -212,7 +212,7 @@ func TestEnableRequiresSudoWhenStorageIsNotWritable(t *testing.T) {
 		t.Skip("root can write to read-only directories")
 	}
 	f := newEnableFixture(t)
-	if _, err := f.storage.SetProviderEnabled("gemma4", false); err != nil {
+	if _, err := f.storage.DisableProvider("gemma4"); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Dir(f.storage.Path)

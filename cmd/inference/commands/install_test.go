@@ -94,7 +94,7 @@ func TestInstallAddsProviderToStorage(t *testing.T) {
 
 func TestInstallKeepsExistingProviderSetting(t *testing.T) {
 	ctx := newInstallRemoveContext(t, installingSnapd(t))
-	if _, err := ctx.Storage.SetProviderEnabled("gemma4", false); err != nil {
+	if _, err := ctx.Storage.DisableProvider("gemma4"); err != nil {
 		t.Fatal(err)
 	}
 

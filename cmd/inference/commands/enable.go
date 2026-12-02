@@ -40,7 +40,7 @@ func (cmd *enableCommand) run(cobraCmd *cobra.Command, args []string) error {
 		return fmt.Errorf("provider %q is not installed", name)
 	}
 
-	changed, err := cmd.Storage.SetProviderEnabled(name, true)
+	changed, err := cmd.Storage.EnableProvider(name)
 	if err != nil {
 		if errors.Is(err, fs.ErrPermission) {
 			return common.ErrStorageAccessDenied

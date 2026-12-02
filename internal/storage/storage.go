@@ -119,8 +119,16 @@ func (s *Storage) AddMissingProviders(names []string) error {
 	return nil
 }
 
-// SetProviderEnabled treats a provider missing from the storage as enabled.
-func (s *Storage) SetProviderEnabled(name string, enabled bool) (changed bool, err error) {
+func (s *Storage) EnableProvider(name string) (changed bool, err error) {
+	return s.setProviderState(name, true)
+}
+
+func (s *Storage) DisableProvider(name string) (changed bool, err error) {
+	return s.setProviderState(name, false)
+}
+
+// setProviderState treats a provider missing from the storage as enabled.
+func (s *Storage) setProviderState(name string, enabled bool) (changed bool, err error) {
 	if err := validateProviderName(name); err != nil {
 		return false, err
 	}
