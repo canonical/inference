@@ -2,11 +2,52 @@ package storage
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 )
+
+type fakeFile struct {
+	doc      Document
+	readErr  error
+	writeErr error
+	writes   int
+}
+
+func (f *fakeFile) read() (*Document, error) {
+	if f.readErr != nil {
+		return nil, f.readErr
+	}
+	doc := newDocument()
+	maps.Copy(doc.Providers, f.doc.Providers)
+	return &doc, nil
+}
+
+func (f *fakeFile) readLocked() (*Document, func(), error) {
+	doc, err := f.read()
+	if err != nil {
+		return nil, nil, err
+	}
+	return doc, func() {}, nil
+}
+
+func (f *fakeFile) write(doc *Document) error {
+	if f.writeErr != nil {
+		return f.writeErr
+	}
+	f.writes++
+	stored := newDocument()
+	maps.Copy(stored.Providers, doc.Providers)
+	f.doc = stored
+	return nil
+}
+
+func newTestStorage() (Storage, *fakeFile) {
+	f := &fakeFile{doc: newDocument()}
+	return &fileStorage{file: f}, f
+}
 
 func TestNewUsesConfiguredFilePath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "custom.json")
@@ -20,15 +61,12 @@ func TestNewUsesConfiguredFilePath(t *testing.T) {
 	}
 }
 
-func TestStorageGetProvidersReloadsFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "storage.json")
-	c := NewWithPath(path)
+func TestGetProvidersReadsFromFile(t *testing.T) {
+	s, f := newTestStorage()
 	for _, enabled := range []bool{true, false} {
 		want := map[string]Provider{"remote": {Enabled: enabled}}
-		if err := newDiskFile(path).write(&Document{Providers: want}); err != nil {
-			t.Fatalf("write: %v", err)
-		}
-		got, err := c.GetProviders()
+		f.doc = Document{Providers: want}
+		got, err := s.GetProviders()
 		if err != nil {
 			t.Fatalf("GetProviders: %v", err)
 		}
@@ -38,49 +76,74 @@ func TestStorageGetProvidersReloadsFile(t *testing.T) {
 	}
 }
 
-func TestStorageMissingFileReturnsEmptyProviders(t *testing.T) {
-	c := NewWithPath(filepath.Join(t.TempDir(), "missing.json"))
-	providers, err := c.GetProviders()
+func TestGetProvidersOfEmptyDocumentIsEmpty(t *testing.T) {
+	s, _ := newTestStorage()
+	providers, err := s.GetProviders()
 	if err != nil {
-		t.Fatalf("expected no error for missing storage file, got %v", err)
+		t.Fatalf("unexpected error: %v", err)
 	}
 	if providers == nil || len(providers) != 0 {
 		t.Fatalf("expected non-nil empty providers, got %v", providers)
 	}
 }
 
-func TestEnableAndDisableProviderRejectInvalidNames(t *testing.T) {
-	c := NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
-	if _, err := c.EnableProvider("../victim"); err == nil {
-		t.Fatal("EnableProvider: expected error for invalid name")
+func TestStoragePropagatesFileErrors(t *testing.T) {
+	readErr := errors.New("read failed")
+	writeErr := errors.New("write failed")
+	s, f := newTestStorage()
+
+	f.readErr = readErr
+	for name, call := range map[string]func() error{
+		"GetProviders":        func() error { _, err := s.GetProviders(); return err },
+		"ProviderExists":      func() error { _, err := s.ProviderExists("gemma4"); return err },
+		"AddMissingProviders": func() error { return s.AddMissingProviders([]string{"gemma4"}) },
+		"EnableProvider":      func() error { _, err := s.EnableProvider("gemma4"); return err },
+		"DisableProvider":     func() error { _, err := s.DisableProvider("gemma4"); return err },
+		"RemoveProvider":      func() error { return s.RemoveProvider("gemma4") },
+	} {
+		if err := call(); !errors.Is(err, readErr) {
+			t.Errorf("%s: error = %v, want %v", name, err, readErr)
+		}
 	}
-	if _, err := c.DisableProvider("../victim"); err == nil {
-		t.Fatal("DisableProvider: expected error for invalid name")
+
+	f.readErr = nil
+	f.doc = Document{Providers: map[string]Provider{"gemma4": {Enabled: true}}}
+	f.writeErr = writeErr
+	for name, call := range map[string]func() error{
+		"AddMissingProviders": func() error { return s.AddMissingProviders([]string{"qwen3"}) },
+		"DisableProvider":     func() error { _, err := s.DisableProvider("gemma4"); return err },
+		"RemoveProvider":      func() error { return s.RemoveProvider("gemma4") },
+	} {
+		if err := call(); !errors.Is(err, writeErr) {
+			t.Errorf("%s: error = %v, want %v", name, err, writeErr)
+		}
 	}
 }
 
-func TestGetProvidersFailsOnInvalidJSON(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "storage.json")
-	if err := os.WriteFile(path, []byte("not json"), 0o644); err != nil {
-		t.Fatal(err)
+func TestEnableAndDisableProviderRejectInvalidNames(t *testing.T) {
+	s, f := newTestStorage()
+	if _, err := s.EnableProvider("../victim"); err == nil {
+		t.Fatal("EnableProvider: expected error for invalid name")
 	}
-	c := NewWithPath(path)
-	if _, err := c.GetProviders(); err == nil {
-		t.Fatal("expected error for invalid JSON")
+	if _, err := s.DisableProvider("../victim"); err == nil {
+		t.Fatal("DisableProvider: expected error for invalid name")
+	}
+	if f.writes != 0 {
+		t.Fatalf("writes = %d, want 0", f.writes)
 	}
 }
 
 func TestAddMissingProviders(t *testing.T) {
-	c := NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
-	if _, err := c.DisableProvider("existing"); err != nil {
+	s, _ := newTestStorage()
+	if _, err := s.DisableProvider("existing"); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := c.AddMissingProviders([]string{"existing", "new"}); err != nil {
+	if err := s.AddMissingProviders([]string{"existing", "new"}); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]Provider{"existing": {Enabled: false}, "new": {Enabled: true}}
-	got, err := c.GetProviders()
+	got, err := s.GetProviders()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,45 +153,34 @@ func TestAddMissingProviders(t *testing.T) {
 }
 
 func TestAddMissingProvidersDoesNotRewriteCompleteStorage(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "storage.json")
-	c := NewWithPath(path)
-	if err := c.AddMissingProviders([]string{"gemma4"}); err != nil {
+	s, f := newTestStorage()
+	if err := s.AddMissingProviders([]string{"gemma4"}); err != nil {
 		t.Fatal(err)
 	}
-	before, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
+	if f.writes != 1 {
+		t.Fatalf("writes = %d, want 1", f.writes)
 	}
 
-	if err := c.AddMissingProviders([]string{"gemma4"}); err != nil {
+	if err := s.AddMissingProviders([]string{"gemma4"}); err != nil {
 		t.Fatal(err)
 	}
-
-	after, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !os.SameFile(before, after) {
-		t.Fatal("storage file was rewritten although no provider was missing")
+	if f.writes != 1 {
+		t.Fatalf("storage was rewritten although no provider was missing (writes = %d)", f.writes)
 	}
 }
 
 func TestAddMissingProvidersRejectsInvalidNames(t *testing.T) {
-	c := NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
-	if err := c.AddMissingProviders([]string{"ok", "../bad"}); err == nil {
+	s, f := newTestStorage()
+	if err := s.AddMissingProviders([]string{"ok", "../bad"}); err == nil {
 		t.Fatal("expected error for invalid name")
 	}
-	providers, err := c.GetProviders()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(providers) != 0 {
-		t.Fatalf("expected no providers written, got %+v", providers)
+	if f.writes != 0 {
+		t.Fatalf("expected no writes, got %d", f.writes)
 	}
 }
 
 func TestEnableAndDisableProvider(t *testing.T) {
-	c := NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
+	s, _ := newTestStorage()
 
 	for _, step := range []struct {
 		enable      bool
@@ -144,9 +196,9 @@ func TestEnableAndDisableProvider(t *testing.T) {
 			err     error
 		)
 		if step.enable {
-			changed, err = c.EnableProvider("gemma4")
+			changed, err = s.EnableProvider("gemma4")
 		} else {
-			changed, err = c.DisableProvider("gemma4")
+			changed, err = s.DisableProvider("gemma4")
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -154,7 +206,7 @@ func TestEnableAndDisableProvider(t *testing.T) {
 		if changed != step.wantChanged {
 			t.Fatalf("enable=%t changed = %t, want %t", step.enable, changed, step.wantChanged)
 		}
-		providers, err := c.GetProviders()
+		providers, err := s.GetProviders()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -165,17 +217,17 @@ func TestEnableAndDisableProvider(t *testing.T) {
 }
 
 func TestRemoveProvider(t *testing.T) {
-	c := NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
-	if err := c.AddMissingProviders([]string{"gemma4"}); err != nil {
+	s, _ := newTestStorage()
+	if err := s.AddMissingProviders([]string{"gemma4"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.RemoveProvider("gemma4"); err != nil {
+	if err := s.RemoveProvider("gemma4"); err != nil {
 		t.Fatal(err)
 	}
-	if exists, err := c.ProviderExists("gemma4"); err != nil || exists {
+	if exists, err := s.ProviderExists("gemma4"); err != nil || exists {
 		t.Fatalf("ProviderExists = %t, %v; want false, nil", exists, err)
 	}
-	if err := c.RemoveProvider("gemma4"); !errors.Is(err, ErrProviderNotFound) {
+	if err := s.RemoveProvider("gemma4"); !errors.Is(err, ErrProviderNotFound) {
 		t.Fatalf("got %v, want ErrProviderNotFound", err)
 	}
 }

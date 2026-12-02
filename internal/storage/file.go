@@ -15,6 +15,13 @@ const (
 	defaultFilePath = "$SNAP_DATA/storage.json"
 )
 
+type file interface {
+	read() (*Document, error)
+	// readLocked returns the document and a function releasing the lock held until it is called.
+	readLocked() (*Document, func(), error)
+	write(doc *Document) error
+}
+
 type diskFile struct {
 	path string
 }

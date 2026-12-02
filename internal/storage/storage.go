@@ -19,7 +19,7 @@ type Storage interface {
 }
 
 type fileStorage struct {
-	file *diskFile
+	file file
 }
 
 // New returns a Storage backed by the default file path.
