@@ -15,21 +15,6 @@ const (
 	defaultFilePath = "$SNAP_DATA/storage.json"
 )
 
-type file interface {
-	read() (*Document, error)
-	// readLocked returns the document and a function releasing the lock held until it is called.
-	readLocked() (*Document, func(), error)
-	write(doc *Document) error
-}
-
-type diskFile struct {
-	path string
-}
-
-func newDiskFile(path string) *diskFile {
-	return &diskFile{path: path}
-}
-
 func filePath() string {
 	customFilePath := os.Getenv(filePathEnvVar)
 	if customFilePath != "" {
@@ -38,8 +23,8 @@ func filePath() string {
 	return os.ExpandEnv(defaultFilePath)
 }
 
-func (f *diskFile) read() (*Document, error) {
-	path := os.ExpandEnv(f.path)
+func (s *fileStorage) read() (*Document, error) {
+	path := os.ExpandEnv(s.path)
 
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -56,8 +41,8 @@ func (f *diskFile) read() (*Document, error) {
 	return &doc, nil
 }
 
-func (f *diskFile) write(doc *Document) error {
-	path := os.ExpandEnv(f.path)
+func (s *fileStorage) write(doc *Document) error {
+	path := os.ExpandEnv(s.path)
 	data, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encoding storage: %w", err)
@@ -69,8 +54,8 @@ func (f *diskFile) write(doc *Document) error {
 	return nil
 }
 
-func (f *diskFile) lock() (func(), error) {
-	path := os.ExpandEnv(f.path)
+func (s *fileStorage) lock() (func(), error) {
+	path := os.ExpandEnv(s.path)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -88,12 +73,13 @@ func (f *diskFile) lock() (func(), error) {
 	}, nil
 }
 
-func (f *diskFile) readLocked() (*Document, func(), error) {
-	unlock, err := f.lock()
+// readLocked returns the document and a function releasing the lock held until it is called.
+func (s *fileStorage) readLocked() (*Document, func(), error) {
+	unlock, err := s.lock()
 	if err != nil {
 		return nil, nil, fmt.Errorf("locking storage: %w", err)
 	}
-	doc, err := f.read()
+	doc, err := s.read()
 	if err != nil {
 		unlock()
 		return nil, nil, fmt.Errorf("reading storage: %w", err)

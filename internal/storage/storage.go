@@ -18,8 +18,8 @@ type Storage interface {
 	RemoveProvider(name string) error
 }
 
-type documentStorage struct {
-	file file
+type fileStorage struct {
+	path string
 }
 
 // New returns a Storage backed by the default file path.
@@ -28,18 +28,22 @@ func New() Storage {
 }
 
 func NewWithPath(path string) Storage {
-	return &documentStorage{file: newDiskFile(path)}
+	return newFileStorage(path)
 }
 
-func (s *documentStorage) GetProviders() (map[string]Provider, error) {
-	doc, err := s.file.read()
+func newFileStorage(path string) *fileStorage {
+	return &fileStorage{path: path}
+}
+
+func (s *fileStorage) GetProviders() (map[string]Provider, error) {
+	doc, err := s.read()
 	if err != nil {
 		return nil, fmt.Errorf("reading storage: %w", err)
 	}
 	return doc.Providers, nil
 }
 
-func (s *documentStorage) ProviderExists(name string) (bool, error) {
+func (s *fileStorage) ProviderExists(name string) (bool, error) {
 	providers, err := s.GetProviders()
 	if err != nil {
 		return false, err
@@ -48,8 +52,8 @@ func (s *documentStorage) ProviderExists(name string) (bool, error) {
 	return exists, nil
 }
 
-func (s *documentStorage) AddMissingProviders(names []string) error {
-	doc, unlock, err := s.file.readLocked()
+func (s *fileStorage) AddMissingProviders(names []string) error {
+	doc, unlock, err := s.readLocked()
 	if err != nil {
 		return fmt.Errorf("reading storage: %w", err)
 	}
@@ -68,27 +72,27 @@ func (s *documentStorage) AddMissingProviders(names []string) error {
 	}
 
 	if changed {
-		if err := s.file.write(doc); err != nil {
+		if err := s.write(doc); err != nil {
 			return fmt.Errorf("writing storage: %w", err)
 		}
 	}
 	return nil
 }
 
-func (s *documentStorage) EnableProvider(name string) (changed bool, err error) {
+func (s *fileStorage) EnableProvider(name string) (changed bool, err error) {
 	return s.setProviderState(name, true)
 }
 
-func (s *documentStorage) DisableProvider(name string) (changed bool, err error) {
+func (s *fileStorage) DisableProvider(name string) (changed bool, err error) {
 	return s.setProviderState(name, false)
 }
 
 // setProviderState treats a provider missing from the storage as enabled.
-func (s *documentStorage) setProviderState(name string, enabled bool) (changed bool, err error) {
+func (s *fileStorage) setProviderState(name string, enabled bool) (changed bool, err error) {
 	if err := validateProviderName(name); err != nil {
 		return false, err
 	}
-	doc, unlock, err := s.file.readLocked()
+	doc, unlock, err := s.readLocked()
 	if err != nil {
 		return false, err
 	}
@@ -106,14 +110,14 @@ func (s *documentStorage) setProviderState(name string, enabled bool) (changed b
 		doc.Providers = make(map[string]Provider)
 	}
 	doc.Providers[name] = Provider{Enabled: enabled}
-	if err := s.file.write(doc); err != nil {
+	if err := s.write(doc); err != nil {
 		return false, err
 	}
 	return changed, nil
 }
 
-func (s *documentStorage) RemoveProvider(name string) error {
-	doc, unlock, err := s.file.readLocked()
+func (s *fileStorage) RemoveProvider(name string) error {
+	doc, unlock, err := s.readLocked()
 	if err != nil {
 		return err
 	}
@@ -123,7 +127,7 @@ func (s *documentStorage) RemoveProvider(name string) error {
 		return fmt.Errorf("provider %s %w", name, ErrProviderNotFound)
 	}
 	delete(doc.Providers, name)
-	if err := s.file.write(doc); err != nil {
+	if err := s.write(doc); err != nil {
 		return fmt.Errorf("writing storage: %w", err)
 	}
 	return nil

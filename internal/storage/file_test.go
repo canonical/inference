@@ -42,7 +42,7 @@ func TestWriteThenReadRoundTrips(t *testing.T) {
 		},
 	}
 
-	f := newDiskFile(path)
+	f := newFileStorage(path)
 	if err := f.write(want); err != nil {
 		t.Fatalf("write: %v", err)
 	}
@@ -60,7 +60,7 @@ func TestWriteReplacesExistingFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	f := newDiskFile(path)
+	f := newFileStorage(path)
 	if err := f.write(&Document{Providers: map[string]Provider{"a": {Enabled: true}}}); err != nil {
 		t.Fatalf("write: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestWriteCleansUpTemporaryFileOnRenameFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := newDiskFile(path).write(&Document{}); err == nil {
+	if err := newFileStorage(path).write(&Document{}); err == nil {
 		t.Fatal("expected error when replacing a directory")
 	}
 
@@ -105,7 +105,7 @@ func TestReadLockedReleasesLockOnReadError(t *testing.T) {
 	if err := os.WriteFile(path, []byte("not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := newDiskFile(path).readLocked(); err == nil {
+	if _, _, err := newFileStorage(path).readLocked(); err == nil {
 		t.Fatal("expected error for invalid JSON")
 	}
 
@@ -124,7 +124,7 @@ func TestReadLockedReleasesLockOnReadError(t *testing.T) {
 }
 
 func TestReadMissingFileReturnsEmptyDocument(t *testing.T) {
-	doc, err := newDiskFile(filepath.Join(t.TempDir(), "missing.json")).read()
+	doc, err := newFileStorage(filepath.Join(t.TempDir(), "missing.json")).read()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,21 +138,21 @@ func TestReadInvalidJSON(t *testing.T) {
 	if err := os.WriteFile(path, []byte("not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newDiskFile(path).read(); err == nil {
+	if _, err := newFileStorage(path).read(); err == nil {
 		t.Fatal("expected error for invalid JSON")
 	}
 }
 
 func TestReadUnreadableFile(t *testing.T) {
-	if _, err := newDiskFile(t.TempDir()).read(); err == nil {
+	if _, err := newFileStorage(t.TempDir()).read(); err == nil {
 		t.Fatal("expected error when reading a directory")
 	}
 }
 
-func TestDiskFileExpandsEnvironment(t *testing.T) {
+func TestReadAndWriteExpandEnvironment(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("SNAP_DATA", dir)
-	f := newDiskFile("$SNAP_DATA/storage.json")
+	f := newFileStorage("$SNAP_DATA/storage.json")
 	want := &Document{Providers: map[string]Provider{"gemma4": {Enabled: true}}}
 	if err := f.write(want); err != nil {
 		t.Fatal(err)
@@ -171,7 +171,7 @@ func TestDiskFileExpandsEnvironment(t *testing.T) {
 
 func TestWriteFormat(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "storage.json")
-	if err := newDiskFile(path).write(&Document{Providers: map[string]Provider{"gemma4": {Enabled: true}}}); err != nil {
+	if err := newFileStorage(path).write(&Document{Providers: map[string]Provider{"gemma4": {Enabled: true}}}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)
@@ -193,14 +193,14 @@ func TestWriteFormat(t *testing.T) {
 
 func TestWriteMissingDirectory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing", "storage.json")
-	if err := newDiskFile(path).write(&Document{}); err == nil {
+	if err := newFileStorage(path).write(&Document{}); err == nil {
 		t.Fatal("expected error when parent directory is missing")
 	}
 }
 
 func TestLockCreatesParentDirectory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "storage.json")
-	unlock, err := newDiskFile(path).lock()
+	unlock, err := newFileStorage(path).lock()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestLockCreatesParentDirectory(t *testing.T) {
 }
 
 func TestLockIsExclusive(t *testing.T) {
-	f := newDiskFile(filepath.Join(t.TempDir(), "storage.json"))
+	f := newFileStorage(filepath.Join(t.TempDir(), "storage.json"))
 	unlock, err := f.lock()
 	if err != nil {
 		t.Fatal(err)
@@ -247,14 +247,14 @@ func TestLockFailsWhenDirectoryCannotBeCreated(t *testing.T) {
 	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newDiskFile(filepath.Join(blocker, "storage.json")).lock(); err == nil {
+	if _, err := newFileStorage(filepath.Join(blocker, "storage.json")).lock(); err == nil {
 		t.Fatal("expected error")
 	}
 }
 
 func TestReadLockedReturnsDocumentAndHoldsLock(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "storage.json")
-	f := newDiskFile(path)
+	f := newFileStorage(path)
 	want := &Document{Providers: map[string]Provider{"gemma4": {Enabled: false}}}
 	if err := f.write(want); err != nil {
 		t.Fatal(err)
