@@ -25,7 +25,7 @@ func TestNew(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv(filePathEnvVar, tt.path)
-			if got := New().Path; got != tt.want {
+			if got := New().(*fileStorage).path; got != tt.want {
 				t.Fatalf("Path = %q, want %q", got, tt.want)
 			}
 		})
@@ -33,10 +33,11 @@ func TestNew(t *testing.T) {
 }
 
 func TestStorageGetProvidersReloadsFile(t *testing.T) {
-	c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+	path := filepath.Join(t.TempDir(), "storage.json")
+	c := NewWithPath(path)
 	for _, enabled := range []bool{true, false} {
 		want := map[string]Provider{"remote": {Enabled: enabled}}
-		if err := writeDocument(c.Path, &Document{Providers: want}); err != nil {
+		if err := writeDocument(path, &Document{Providers: want}); err != nil {
 			t.Fatalf("write: %v", err)
 		}
 		got, err := c.GetProviders()
@@ -50,7 +51,7 @@ func TestStorageGetProvidersReloadsFile(t *testing.T) {
 }
 
 func TestStorageMissingFileReturnsEmptyProviders(t *testing.T) {
-	c := &Storage{Path: filepath.Join(t.TempDir(), "missing.json")}
+	c := NewWithPath(filepath.Join(t.TempDir(), "missing.json"))
 	providers, err := c.GetProviders()
 	if err != nil {
 		t.Fatalf("expected no error for missing storage file, got %v", err)
@@ -76,7 +77,7 @@ func TestEnableAndDisableProviderValidateName(t *testing.T) {
 		{name: "provider\x00name", wantErr: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+			c := NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 			if _, err := c.EnableProvider(tt.name); (err != nil) != tt.wantErr {
 				t.Fatalf("EnableProvider error = %v, wantErr %t", err, tt.wantErr)
 			}
@@ -92,7 +93,7 @@ func TestReadInvalidJSON(t *testing.T) {
 	if err := os.WriteFile(path, []byte("not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c := &Storage{Path: path}
+	c := NewWithPath(path)
 	if _, err := c.GetProviders(); err == nil {
 		t.Fatal("expected error for invalid JSON")
 	}
@@ -118,7 +119,7 @@ func TestProviderJSONContract(t *testing.T) {
 }
 
 func TestAddMissingProviders(t *testing.T) {
-	c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+	c := NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 	if _, err := c.DisableProvider("existing"); err != nil {
 		t.Fatal(err)
 	}
@@ -137,11 +138,12 @@ func TestAddMissingProviders(t *testing.T) {
 }
 
 func TestAddMissingProvidersDoesNotRewriteCompleteStorage(t *testing.T) {
-	c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+	path := filepath.Join(t.TempDir(), "storage.json")
+	c := NewWithPath(path)
 	if err := c.AddMissingProviders([]string{"gemma4"}); err != nil {
 		t.Fatal(err)
 	}
-	before, err := os.Stat(c.Path)
+	before, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +152,7 @@ func TestAddMissingProvidersDoesNotRewriteCompleteStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	after, err := os.Stat(c.Path)
+	after, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +162,7 @@ func TestAddMissingProvidersDoesNotRewriteCompleteStorage(t *testing.T) {
 }
 
 func TestAddMissingProvidersRejectsInvalidNames(t *testing.T) {
-	c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+	c := NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 	if err := c.AddMissingProviders([]string{"ok", "../bad"}); err == nil {
 		t.Fatal("expected error for invalid name")
 	}
@@ -174,7 +176,7 @@ func TestAddMissingProvidersRejectsInvalidNames(t *testing.T) {
 }
 
 func TestEnableAndDisableProvider(t *testing.T) {
-	c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+	c := NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 
 	for _, step := range []struct {
 		enable      bool
@@ -211,7 +213,7 @@ func TestEnableAndDisableProvider(t *testing.T) {
 }
 
 func TestRemoveProvider(t *testing.T) {
-	c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+	c := NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 	if err := c.AddMissingProviders([]string{"gemma4"}); err != nil {
 		t.Fatal(err)
 	}

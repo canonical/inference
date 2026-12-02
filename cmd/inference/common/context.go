@@ -14,7 +14,7 @@ type Context struct {
 	SnapdClient        *snapd.Client
 	SnapCatalog        *snapcatalog.Reader
 	ShareProvidersPath string
-	Storage            *storage.Storage
+	Storage            storage.Storage
 	Verbose            bool
 	HTTPHost           string
 	HTTPPort           string

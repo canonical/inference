@@ -137,7 +137,7 @@ func TestDisableRequiresSudoWhenStorageIsNotWritable(t *testing.T) {
 		t.Skip("root can write to read-only directories")
 	}
 	f := newEnableFixture(t)
-	dir := filepath.Dir(f.storage.Path)
+	dir := filepath.Dir(f.storagePath)
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatal(err)
 	}

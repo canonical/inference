@@ -19,11 +19,12 @@ import (
 )
 
 type enableFixture struct {
-	ctx        *common.Context
-	stdout     func() string
-	stderr     func() string
-	storage    *storage.Storage
-	discovered *atomic.Int32
+	ctx         *common.Context
+	stdout      func() string
+	stderr      func() string
+	storage     storage.Storage
+	storagePath string
+	discovered  *atomic.Int32
 }
 
 func newEnableFixture(t *testing.T) enableFixture {
@@ -34,7 +35,8 @@ func newEnableFixture(t *testing.T) enableFixture {
 		{"snap":"qwen3","model_name":"Qwen 3","repo_url":"https://example.com/qwen3"}
 	]`)
 	ctx.SnapdClient = newEnableSnapdClient(t, map[string]string{"gemma4": snapd.SnapStatusActive}, true)
-	ctx.Storage = &storage.Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+	storagePath := filepath.Join(t.TempDir(), "storage.json")
+	ctx.Storage = storage.NewWithPath(storagePath)
 
 	var discovered atomic.Int32
 	daemon := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -47,11 +49,12 @@ func newEnableFixture(t *testing.T) enableFixture {
 	setDaemonAddress(t, ctx, daemon.URL)
 
 	return enableFixture{
-		ctx:        ctx,
-		stdout:     stdout.String,
-		stderr:     stderr.String,
-		storage:    ctx.Storage,
-		discovered: &discovered,
+		ctx:         ctx,
+		stdout:      stdout.String,
+		stderr:      stderr.String,
+		storage:     ctx.Storage,
+		storagePath: storagePath,
+		discovered:  &discovered,
 	}
 }
 
@@ -215,7 +218,7 @@ func TestEnableRequiresSudoWhenStorageIsNotWritable(t *testing.T) {
 	if _, err := f.storage.DisableProvider("gemma4"); err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Dir(f.storage.Path)
+	dir := filepath.Dir(f.storagePath)
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatal(err)
 	}

@@ -43,7 +43,7 @@ func newInstallRemoveContext(t *testing.T, handler http.HandlerFunc) *common.Con
 		{"snap":"gemma4","model_name":"Gemma 4","repo_url":"https://example.com/gemma4"}
 	]`)
 	ctx.SnapdClient = newSnapdHandlerClient(t, handler)
-	ctx.Storage = &storage.Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+	ctx.Storage = storage.NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 	return ctx
 }
 
@@ -115,12 +115,14 @@ func TestInstallFailureDoesNotTouchStorage(t *testing.T) {
 	ctx := newInstallRemoveContext(t, func(w http.ResponseWriter, _ *http.Request) {
 		writeSnapdError(w, "snap-not-found")
 	})
+	storagePath := filepath.Join(t.TempDir(), "storage.json")
+	ctx.Storage = storage.NewWithPath(storagePath)
 
 	if err := execute(Install(ctx), "gemma4"); err == nil {
 		t.Fatal("expected install error")
 	}
 
-	if _, err := os.Stat(ctx.Storage.Path); !os.IsNotExist(err) {
+	if _, err := os.Stat(storagePath); !os.IsNotExist(err) {
 		t.Fatalf("storage file should not be created, stat error = %v", err)
 	}
 }

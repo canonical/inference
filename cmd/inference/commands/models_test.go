@@ -308,7 +308,7 @@ func newDisabledFixture(t *testing.T) disabledFixture {
 		"qwen3":  snapd.SnapStatusActive,
 	})
 	ctx.ShareProvidersPath = root
-	ctx.Storage = &storage.Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+	ctx.Storage = storage.NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 	if _, err := ctx.Storage.DisableProvider("qwen3"); err != nil {
 		t.Fatal(err)
 	}

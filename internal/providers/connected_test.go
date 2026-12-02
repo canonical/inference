@@ -368,7 +368,7 @@ func TestListSyncsConnectedProvidersIntoStorage(t *testing.T) {
 		"b": snapd.SnapStatusActive,
 	})
 	want := map[string]storage.Provider{"a": {Enabled: false}, "b": {Enabled: true}}
-	storage := &storage.Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+	storage := storage.NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 	if _, err := storage.DisableProvider("a"); err != nil {
 		t.Fatal(err)
 	}
@@ -401,7 +401,7 @@ func TestListReadsStorageOnEveryCall(t *testing.T) {
 	root := t.TempDir()
 	writeProviderEnv(t, root, "a-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_NAME=a\n")
 	client, _ := snapd.NewFakeServer(t, map[string]string{"a": snapd.SnapStatusActive})
-	storage := &storage.Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+	storage := storage.NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 	service := newService(catalog, client, root, storage)
 
 	for _, enabled := range []bool{true, false, true} {
@@ -427,7 +427,7 @@ func TestListReadsStorageOnEveryCall(t *testing.T) {
 func TestListKeepsDisabledProvidersInstalled(t *testing.T) {
 	catalog := snapcatalog.WriteFakeCatalog(t, `[{"snap":"a","model_name":"A","repo_url":"https://example.com/a"}]`)
 	client, _ := snapd.NewFakeServer(t, map[string]string{"a": snapd.SnapStatusActive})
-	storage := &storage.Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+	storage := storage.NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 	if _, err := storage.DisableProvider("a"); err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +446,8 @@ func TestListWithoutStorageSyncDoesNotWriteStorage(t *testing.T) {
 	root := t.TempDir()
 	writeProviderEnv(t, root, "a-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_NAME=a\n")
 	client, _ := snapd.NewFakeServer(t, map[string]string{"a": snapd.SnapStatusActive})
-	storage := &storage.Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
+	storagePath := filepath.Join(t.TempDir(), "storage.json")
+	storage := storage.NewWithPath(storagePath)
 
 	result, err := newService(catalog, client, root, storage).List(context.Background())
 	if err != nil {
@@ -455,7 +456,7 @@ func TestListWithoutStorageSyncDoesNotWriteStorage(t *testing.T) {
 	if len(result) != 1 || result[0].State != StateEnabled {
 		t.Fatalf("got %+v, want one enabled provider", result)
 	}
-	if _, err := os.Stat(storage.Path); !os.IsNotExist(err) {
+	if _, err := os.Stat(storagePath); !os.IsNotExist(err) {
 		t.Fatalf("storage file should not be created, stat error = %v", err)
 	}
 }

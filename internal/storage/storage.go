@@ -25,13 +25,26 @@ const (
 var ErrProviderNotFound = errors.New("does not exist")
 var ErrProviderAlreadyExists = errors.New("already exists")
 
-type Storage struct {
-	Path string
+type Storage interface {
+	GetProviders() (map[string]Provider, error)
+	ProviderExists(name string) (bool, error)
+	AddMissingProviders(names []string) error
+	EnableProvider(name string) (changed bool, err error)
+	DisableProvider(name string) (changed bool, err error)
+	RemoveProvider(name string) error
 }
 
-// New returns a Storage initialized with the default file path.
-func New() *Storage {
-	return &Storage{Path: filePath()}
+type fileStorage struct {
+	path string
+}
+
+// New returns a Storage backed by the default file path.
+func New() Storage {
+	return NewWithPath(filePath())
+}
+
+func NewWithPath(path string) Storage {
+	return &fileStorage{path: path}
 }
 
 func newDocument() Document {
@@ -58,15 +71,15 @@ func validateProviderName(name string) error {
 	return nil
 }
 
-func (s *Storage) GetProviders() (map[string]Provider, error) {
-	doc, err := readDocument(s.Path)
+func (s *fileStorage) GetProviders() (map[string]Provider, error) {
+	doc, err := readDocument(s.path)
 	if err != nil {
 		return nil, fmt.Errorf("reading storage: %w", err)
 	}
 	return doc.Providers, nil
 }
 
-func (s *Storage) ProviderExists(name string) (bool, error) {
+func (s *fileStorage) ProviderExists(name string) (bool, error) {
 	providers, err := s.GetProviders()
 	if err != nil {
 		return false, err
@@ -92,8 +105,8 @@ func (d *Document) addProvider(name string, provider Provider) error {
 	return nil
 }
 
-func (s *Storage) AddMissingProviders(names []string) error {
-	doc, unlock, err := readDocumentLocked(s.Path)
+func (s *fileStorage) AddMissingProviders(names []string) error {
+	doc, unlock, err := readDocumentLocked(s.path)
 	if err != nil {
 		return fmt.Errorf("reading storage: %w", err)
 	}
@@ -112,27 +125,27 @@ func (s *Storage) AddMissingProviders(names []string) error {
 	}
 
 	if changed {
-		if err := writeDocument(s.Path, doc); err != nil {
+		if err := writeDocument(s.path, doc); err != nil {
 			return fmt.Errorf("writing storage: %w", err)
 		}
 	}
 	return nil
 }
 
-func (s *Storage) EnableProvider(name string) (changed bool, err error) {
+func (s *fileStorage) EnableProvider(name string) (changed bool, err error) {
 	return s.setProviderState(name, true)
 }
 
-func (s *Storage) DisableProvider(name string) (changed bool, err error) {
+func (s *fileStorage) DisableProvider(name string) (changed bool, err error) {
 	return s.setProviderState(name, false)
 }
 
 // setProviderState treats a provider missing from the storage as enabled.
-func (s *Storage) setProviderState(name string, enabled bool) (changed bool, err error) {
+func (s *fileStorage) setProviderState(name string, enabled bool) (changed bool, err error) {
 	if err := validateProviderName(name); err != nil {
 		return false, err
 	}
-	doc, unlock, err := readDocumentLocked(s.Path)
+	doc, unlock, err := readDocumentLocked(s.path)
 	if err != nil {
 		return false, err
 	}
@@ -150,14 +163,14 @@ func (s *Storage) setProviderState(name string, enabled bool) (changed bool, err
 		doc.Providers = make(map[string]Provider)
 	}
 	doc.Providers[name] = Provider{Enabled: enabled}
-	if err := writeDocument(s.Path, doc); err != nil {
+	if err := writeDocument(s.path, doc); err != nil {
 		return false, err
 	}
 	return changed, nil
 }
 
-func (s *Storage) RemoveProvider(name string) error {
-	doc, unlock, err := readDocumentLocked(s.Path)
+func (s *fileStorage) RemoveProvider(name string) error {
+	doc, unlock, err := readDocumentLocked(s.path)
 	if err != nil {
 		return err
 	}
@@ -167,7 +180,7 @@ func (s *Storage) RemoveProvider(name string) error {
 		return fmt.Errorf("provider %s %w", name, ErrProviderNotFound)
 	}
 	delete(doc.Providers, name)
-	if err := writeDocument(s.Path, doc); err != nil {
+	if err := writeDocument(s.path, doc); err != nil {
 		return fmt.Errorf("writing storage: %w", err)
 	}
 	return nil
