@@ -50,7 +50,10 @@ func bearerToken(r *http.Request) (string, bool) {
 }
 
 func tokensEqual(a, b string) bool {
-	// Hashing makes the comparison length-independent.
+	// A plain == stops at the first differing byte, so response time could leak how much
+	// of a guessed token is correct. ConstantTimeCompare avoids that, but returns early
+	// when lengths differ, leaking the token length. Hashing both sides to a fixed size
+	// first removes that shortcut.
 	hashA, hashB := sha256.Sum256([]byte(a)), sha256.Sum256([]byte(b))
 	return subtle.ConstantTimeCompare(hashA[:], hashB[:]) == 1
 }
