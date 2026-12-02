@@ -121,7 +121,7 @@ func TestEnsureProviders(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := c.EnsureProviders([]string{"existing", "new"})
+	got, err := c.AddMissingProviders([]string{"existing", "new"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestEnsureProviders(t *testing.T) {
 
 func TestEnsureProvidersDoesNotRewriteCompleteStorage(t *testing.T) {
 	c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
-	if _, err := c.EnsureProviders([]string{"gemma4"}); err != nil {
+	if _, err := c.AddMissingProviders([]string{"gemma4"}); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.Stat(c.Path)
@@ -148,7 +148,7 @@ func TestEnsureProvidersDoesNotRewriteCompleteStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := c.EnsureProviders([]string{"gemma4"}); err != nil {
+	if _, err := c.AddMissingProviders([]string{"gemma4"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -163,7 +163,7 @@ func TestEnsureProvidersDoesNotRewriteCompleteStorage(t *testing.T) {
 
 func TestEnsureProvidersRejectsInvalidNames(t *testing.T) {
 	c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
-	if _, err := c.EnsureProviders([]string{"ok", "../bad"}); err == nil {
+	if _, err := c.AddMissingProviders([]string{"ok", "../bad"}); err == nil {
 		t.Fatal("expected error for invalid name")
 	}
 	providers, err := c.GetProviders()
@@ -206,7 +206,7 @@ func TestSetProviderEnabled(t *testing.T) {
 
 func TestRemoveProvider(t *testing.T) {
 	c := &Storage{Path: filepath.Join(t.TempDir(), "storage.json")}
-	if _, err := c.EnsureProviders([]string{"gemma4"}); err != nil {
+	if _, err := c.AddMissingProviders([]string{"gemma4"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.RemoveProvider("gemma4"); err != nil {

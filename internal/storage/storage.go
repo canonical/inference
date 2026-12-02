@@ -105,7 +105,7 @@ func (s *Storage) AddProvider(name string, enabled bool) error {
 	return writeDocument(s.Path, doc)
 }
 
-func (s *Storage) EnsureProviders(names []string) (map[string]Provider, error) {
+func (s *Storage) AddMissingProviders(names []string) (map[string]Provider, error) {
 	doc, unlock, err := readDocumentLocked(s.Path)
 	if err != nil {
 		return nil, err

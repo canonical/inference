@@ -19,7 +19,7 @@ func TestRemoveDeletesProviderFromStorage(t *testing.T) {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 		}
 	})
-	if _, err := ctx.Storage.EnsureProviders([]string{"gemma4", "other"}); err != nil {
+	if _, err := ctx.Storage.AddMissingProviders([]string{"gemma4", "other"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -57,7 +57,7 @@ func TestRemoveNotInstalledSnapDeletesStaleStorageEntry(t *testing.T) {
 	ctx := newInstallRemoveContext(t, func(w http.ResponseWriter, _ *http.Request) {
 		writeSnapdError(w, "snap-not-installed")
 	})
-	if _, err := ctx.Storage.EnsureProviders([]string{"gemma4"}); err != nil {
+	if _, err := ctx.Storage.AddMissingProviders([]string{"gemma4"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -74,7 +74,7 @@ func TestRemoveFailureKeepsStorageEntry(t *testing.T) {
 	ctx := newInstallRemoveContext(t, func(w http.ResponseWriter, _ *http.Request) {
 		writeSnapdError(w, "snap-change-conflict")
 	})
-	if _, err := ctx.Storage.EnsureProviders([]string{"gemma4"}); err != nil {
+	if _, err := ctx.Storage.AddMissingProviders([]string{"gemma4"}); err != nil {
 		t.Fatal(err)
 	}
 

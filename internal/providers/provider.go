@@ -253,7 +253,7 @@ func (s *service) storedProviders(connected []Provider) (map[string]storage.Prov
 	for i, provider := range connected {
 		names[i] = provider.Name
 	}
-	storedProviders, err := s.storage.EnsureProviders(names)
+	storedProviders, err := s.storage.AddMissingProviders(names)
 	if err != nil {
 		return nil, fmt.Errorf("syncing provider storage: %w", err)
 	}
