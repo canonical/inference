@@ -185,11 +185,11 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 	var storedProviders map[string]storage.Provider
 	if s.storage != nil {
 		if s.syncStorage {
-			names := make([]string, len(connectedProviders))
+			upserts := make([]storage.PartialProvider, len(connectedProviders))
 			for i, provider := range connectedProviders {
-				names[i] = provider.Name
+				upserts[i] = storage.PartialProvider{Name: provider.Name}
 			}
-			if err := s.storage.AddMissingProviders(names); err != nil {
+			if err := s.storage.UpsertProviders(upserts); err != nil {
 				return nil, fmt.Errorf("syncing provider storage: %w", err)
 			}
 		}

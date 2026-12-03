@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/canonical/inference/cmd/inference/common"
+	"github.com/canonical/inference/internal/storage"
 	"github.com/spf13/cobra"
 )
 
@@ -39,7 +40,10 @@ func (cmd *installCommand) install(cobraCmd *cobra.Command, name string) error {
 	if err := common.InstallSnap(cobraCmd.Context(), cmd.ctx, name); err != nil {
 		return err
 	}
-	if err := cmd.ctx.Storage.AddMissingProviders([]string{name}); err != nil {
+	if err := cmd.ctx.Storage.UpsertProviders([]storage.PartialProvider{{
+		Name:             name,
+		SnapInstanceName: &name,
+	}}); err != nil {
 		return fmt.Errorf("adding %s to storage: %w", name, err)
 	}
 	return nil

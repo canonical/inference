@@ -87,7 +87,8 @@ func TestInstallAddsProviderToStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (map[string]storage.Provider{"gemma4": {Enabled: true}}); !reflect.DeepEqual(got, want) {
+	instance := "gemma4"
+	if want := (map[string]storage.Provider{"gemma4": {Enabled: true, SnapInstanceName: &instance}}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

@@ -48,7 +48,7 @@ func (s *fileStorage) ProviderExists(name string) (bool, error) {
 	return exists, nil
 }
 
-func (s *fileStorage) AddMissingProviders(names []string) error {
+func (s *fileStorage) UpsertProviders(updates []PartialProvider) error {
 	doc, unlock, err := s.readLocked()
 	if err != nil {
 		return fmt.Errorf("reading storage: %w", err)
@@ -56,15 +56,12 @@ func (s *fileStorage) AddMissingProviders(names []string) error {
 	defer unlock()
 
 	changed := false
-	for _, name := range names {
-		err := doc.addProvider(name, Provider{Enabled: true})
-		if errors.Is(err, ErrProviderAlreadyExists) {
-			continue
-		}
+	for _, update := range updates {
+		providerChanged, err := doc.upsertProvider(update)
 		if err != nil {
-			return fmt.Errorf("adding provider %s: %w", name, err)
+			return fmt.Errorf("upserting provider %s: %w", update.Name, err)
 		}
-		changed = true
+		changed = changed || providerChanged
 	}
 
 	if changed {
@@ -105,7 +102,8 @@ func (s *fileStorage) setProviderState(name string, enabled bool) (changed bool,
 	if doc.Providers == nil {
 		doc.Providers = make(map[string]Provider)
 	}
-	doc.Providers[name] = Provider{Enabled: enabled}
+	provider.Enabled = enabled
+	doc.Providers[name] = provider
 	if err := s.write(doc); err != nil {
 		return false, err
 	}

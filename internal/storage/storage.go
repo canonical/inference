@@ -4,12 +4,11 @@ package storage
 import "errors"
 
 var ErrProviderNotFound = errors.New("does not exist")
-var ErrProviderAlreadyExists = errors.New("already exists")
 
 type Storage interface {
 	GetProviders() (map[string]Provider, error)
 	ProviderExists(name string) (bool, error)
-	AddMissingProviders(names []string) error
+	UpsertProviders(updates []PartialProvider) error
 	EnableProvider(name string) (changed bool, err error)
 	DisableProvider(name string) (changed bool, err error)
 	RemoveProvider(name string) error
