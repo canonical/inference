@@ -41,31 +41,25 @@ func TestReadMissing(t *testing.T) {
 	}
 }
 
-func TestFileSourcePicksUpRotation(t *testing.T) {
+func TestEnsureDoesNotOverwriteConcurrentToken(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "api-token")
-	source := NewFileSource(path)
-	if _, err := source.Token(); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("got %v, want ErrNotFound", err)
+	results := make(chan string, 8)
+	for i := 0; i < cap(results); i++ {
+		go func() {
+			token, err := Ensure(path)
+			if err != nil {
+				token = "error: " + err.Error()
+			}
+			results <- token
+		}()
 	}
-
-	first, err := Ensure(path)
-	if err != nil {
-		t.Fatal(err)
+	first := <-results
+	for i := 1; i < cap(results); i++ {
+		if got := <-results; got != first {
+			t.Fatalf("got %q and %q", first, got)
+		}
 	}
-	got, err := source.Token()
-	if err != nil || got != first {
-		t.Fatalf("got %q, %v; want %q", got, err, first)
-	}
-
-	rotated, err := Rotate(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rotated == first {
-		t.Fatal("rotation returned the same token")
-	}
-	got, err = source.Token()
-	if err != nil || got != rotated {
-		t.Fatalf("got %q, %v; want %q", got, err, rotated)
+	if onDisk, err := Read(path); err != nil || onDisk != first {
+		t.Fatalf("on disk %q, %v; want %q", onDisk, err, first)
 	}
 }

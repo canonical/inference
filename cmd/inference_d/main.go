@@ -80,11 +80,12 @@ func main() {
 			logger.Error("API token file is not configured", "environment", apitoken.PathEnvVar)
 			os.Exit(1)
 		}
-		if _, err := apitoken.Ensure(tokenPath); err != nil {
+		token, err := apitoken.Ensure(tokenPath)
+		if err != nil {
 			logger.Error("preparing API token", "error", err)
 			os.Exit(1)
 		}
-		handler.RequireToken(apitoken.NewFileSource(tokenPath))
+		handler.RequireToken(apitoken.Static(token))
 	} else {
 		logger.Warn("API authentication is disabled", "environment", httpAuthEnvVar)
 	}

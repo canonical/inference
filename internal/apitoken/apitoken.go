@@ -9,8 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
-	"time"
 )
 
 const (
@@ -55,6 +53,9 @@ func Read(path string) (string, error) {
 	return token, nil
 }
 
+// Ensure returns the token in path, creating one if the file does not exist.
+// A new token is published with a hard link, which fails if the file already
+// exists, so a token created concurrently is never overwritten.
 func Ensure(path string) (string, error) {
 	token, err := Read(path)
 	if err == nil {
@@ -63,11 +64,7 @@ func Ensure(path string) (string, error) {
 	if !errors.Is(err, ErrNotFound) {
 		return "", err
 	}
-	return Rotate(path)
-}
-
-func Rotate(path string) (string, error) {
-	token, err := generate()
+	token, err = generate()
 	if err != nil {
 		return "", err
 	}
@@ -90,45 +87,16 @@ func Rotate(path string) (string, error) {
 	if err := temp.Close(); err != nil {
 		return "", fmt.Errorf("writing API token: %w", err)
 	}
-	if err := os.Rename(temp.Name(), path); err != nil {
+	if err := os.Link(temp.Name(), path); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return Read(path)
+		}
 		return "", fmt.Errorf("writing API token: %w", err)
 	}
 	return token, nil
 }
 
-// FileSource reloads the token when the file changes, so rotation takes effect
-// without restarting the daemon.
-type FileSource struct {
-	path string
+// Static is a token fixed for the lifetime of the process.
+type Static string
 
-	mu      sync.Mutex
-	modTime time.Time
-	size    int64
-	token   string
-}
-
-func NewFileSource(path string) *FileSource {
-	return &FileSource{path: path}
-}
-
-func (s *FileSource) Token() (string, error) {
-	info, err := os.Stat(s.path)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return "", ErrNotFound
-		}
-		return "", fmt.Errorf("reading API token: %w", err)
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.token != "" && info.ModTime().Equal(s.modTime) && info.Size() == s.size {
-		return s.token, nil
-	}
-	token, err := Read(s.path)
-	if err != nil {
-		return "", err
-	}
-	s.token, s.modTime, s.size = token, info.ModTime(), info.Size()
-	return token, nil
-}
+func (s Static) Token() (string, error) { return string(s), nil }
