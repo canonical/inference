@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/canonical/inference/cmd/inference/common"
@@ -93,13 +94,10 @@ func TestInstallAddsProviderToStorage(t *testing.T) {
 	}
 }
 
-func TestInstallKeepsExistingProviderSetting(t *testing.T) {
+func TestInstallWithNameFlagStoresProviderUnderThatName(t *testing.T) {
 	ctx := newInstallRemoveContext(t, installingSnapd(t))
-	if _, err := ctx.Storage.DisableProvider("gemma4"); err != nil {
-		t.Fatal(err)
-	}
 
-	if err := execute(Install(ctx), "gemma4"); err != nil {
+	if err := execute(Install(ctx), "gemma4", "--name", "gemma4.work"); err != nil {
 		t.Fatalf("install: %v", err)
 	}
 
@@ -107,8 +105,99 @@ func TestInstallKeepsExistingProviderSetting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	instance := "gemma4"
+	if want := (map[string]storage.Provider{"gemma4.work": {Enabled: true, SnapInstanceName: &instance}}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func installNeverCallsSnapd(t *testing.T) http.HandlerFunc {
+	return func(_ http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected snapd request %s %s", r.Method, r.URL.Path)
+	}
+}
+
+func TestInstallRejectsInvalidNames(t *testing.T) {
+	for _, name := range []string{"Gemma4", "gemma_4", "gemma 4", "gemma/4", ".", ".."} {
+		t.Run(name, func(t *testing.T) {
+			ctx := newInstallRemoveContext(t, installNeverCallsSnapd(t))
+
+			if err := execute(Install(ctx), "gemma4", "--name", name); err == nil {
+				t.Fatal("expected an error for an invalid name")
+			}
+
+			got, err := ctx.Storage.GetProviders()
+			if err != nil || len(got) != 0 {
+				t.Fatalf("got %+v, %v; want an untouched storage", got, err)
+			}
+		})
+	}
+}
+
+func TestInstallRejectsNameInUse(t *testing.T) {
+	ctx := newInstallRemoveContext(t, installNeverCallsSnapd(t))
+	other := "other"
+	if err := ctx.Storage.UpsertProviders([]storage.PartialProvider{{Name: "gemma4.work", SnapInstanceName: &other}}); err != nil {
+		t.Fatal(err)
+	}
+
+	err := execute(Install(ctx), "gemma4", "--name", "gemma4.work")
+
+	if err == nil || !strings.Contains(err.Error(), `provider name "gemma4.work" is already in use`) {
+		t.Fatalf("got %v, want a name in use error", err)
+	}
+}
+
+func TestInstallRejectsDefaultNameInUse(t *testing.T) {
+	ctx := newInstallRemoveContext(t, installNeverCallsSnapd(t))
+	if _, err := ctx.Storage.DisableProvider("gemma4"); err != nil {
+		t.Fatal(err)
+	}
+
+	err := execute(Install(ctx), "gemma4")
+
+	if err == nil || !strings.Contains(err.Error(), `provider name "gemma4" is already in use`) {
+		t.Fatalf("got %v, want a name in use error", err)
+	}
+	got, err := ctx.Storage.GetProviders()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got["gemma4"].Enabled {
-		t.Fatal("install should not re-enable a disabled provider")
+		t.Fatal("storage must not be touched")
+	}
+}
+
+func TestInstallRejectsSnapAlreadyInstalledUnderAnotherName(t *testing.T) {
+	instance := "gemma4"
+	for name, stored := range map[string]storage.PartialProvider{
+		"with instance name": {Name: "gemma4.work", SnapInstanceName: &instance},
+		"legacy entry":       {Name: "gemma4"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := newInstallRemoveContext(t, installNeverCallsSnapd(t))
+			if err := ctx.Storage.UpsertProviders([]storage.PartialProvider{stored}); err != nil {
+				t.Fatal(err)
+			}
+
+			err := execute(Install(ctx), "gemma4", "--name", "gemma4.other")
+
+			if err == nil || !strings.Contains(err.Error(), "gemma4 is already installed as provider") {
+				t.Fatalf("got %v, want an already installed error", err)
+			}
+			if exists, _ := ctx.Storage.ProviderExists("gemma4.other"); exists {
+				t.Fatal("the new name must not be stored")
+			}
+		})
+	}
+}
+
+func TestInstallRejectsUnknownSnapBeforeAnythingElse(t *testing.T) {
+	ctx := newInstallRemoveContext(t, installNeverCallsSnapd(t))
+
+	if err := execute(Install(ctx), "unknown", "--name", "Invalid Name"); err == nil ||
+		!strings.Contains(err.Error(), `unknown inference snap "unknown"`) {
+		t.Fatalf("got %v, want an unknown snap error", err)
 	}
 }
 

@@ -9,7 +9,8 @@ import (
 )
 
 type installCommand struct {
-	ctx *common.Context
+	ctx  *common.Context
+	name string
 }
 
 func Install(ctx *common.Context) *cobra.Command {
@@ -17,7 +18,7 @@ func Install(ctx *common.Context) *cobra.Command {
 		ctx: ctx,
 	}
 	cobraCmd := &cobra.Command{
-		Use:               "install <provider>",
+		Use:               "install <snap>",
 		Short:             "Install a provider",
 		Long:              "Install the inference snap with the provided name.",
 		Args:              cobra.ExactArgs(1),
@@ -25,26 +26,60 @@ func Install(ctx *common.Context) *cobra.Command {
 		SilenceUsage:      true,
 		RunE:              cmd.run,
 	}
+	cobraCmd.Flags().StringVar(&cmd.name, "name", "", "provider name, defaults to <snap> [a-z0-9.-]")
 	return cobraCmd
 }
 
 func (cmd *installCommand) run(cobraCmd *cobra.Command, args []string) error {
-	return cmd.install(cobraCmd, args[0])
+	snapName := args[0]
+	name := cmd.name
+	if name == "" {
+		name = snapName
+	}
+	return cmd.install(cobraCmd, snapName, name)
 }
 
-func (cmd *installCommand) install(cobraCmd *cobra.Command, name string) error {
-	// Validation of the provider is important to only allow snaps from the catalog to be installed
-	if err := common.ValidateSnapName(cmd.ctx.SnapCatalog, name); err != nil {
+func (cmd *installCommand) install(cobraCmd *cobra.Command, snapName, name string) error {
+	// Validation of the snap is important to only allow snaps from the catalog to be installed
+	if err := common.ValidateSnapName(cmd.ctx.SnapCatalog, snapName); err != nil {
 		return err
 	}
-	if err := common.InstallSnap(cobraCmd.Context(), cmd.ctx, name); err != nil {
+	if err := storage.ValidateName(name); err != nil {
+		return err
+	}
+	if err := cmd.checkNameAvailable(snapName, name); err != nil {
+		return err
+	}
+	if err := common.InstallSnap(cobraCmd.Context(), cmd.ctx, snapName); err != nil {
 		return err
 	}
 	if err := cmd.ctx.Storage.UpsertProviders([]storage.PartialProvider{{
 		Name:             name,
-		SnapInstanceName: &name,
+		SnapInstanceName: &snapName,
 	}}); err != nil {
 		return fmt.Errorf("adding %s to storage: %w", name, err)
+	}
+	return nil
+}
+
+func (cmd *installCommand) checkNameAvailable(snapInstanceName, name string) error {
+	exists, err := cmd.ctx.Storage.ProviderExists(name)
+	if err != nil {
+		return fmt.Errorf("reading storage: %w", err)
+	}
+	if exists {
+		return fmt.Errorf("provider name %q is already in use", name)
+	}
+
+	providers, err := cmd.ctx.Storage.GetProviders()
+	if err != nil {
+		return fmt.Errorf("reading storage: %w", err)
+	}
+	for existingName, provider := range providers {
+		legacyEntry := provider.SnapInstanceName == nil && existingName == snapInstanceName
+		if legacyEntry || (provider.SnapInstanceName != nil && *provider.SnapInstanceName == snapInstanceName) {
+			return fmt.Errorf("%s is already installed as provider %q", snapInstanceName, existingName)
+		}
 	}
 	return nil
 }
