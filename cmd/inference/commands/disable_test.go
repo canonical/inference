@@ -3,11 +3,13 @@ package commands
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/canonical/inference/cmd/inference/common"
 	"github.com/canonical/inference/internal/snapd"
+	"github.com/canonical/inference/internal/storage"
 )
 
 func TestDisableThenEnable(t *testing.T) {
@@ -149,5 +151,29 @@ func TestDisableRequiresSudoWhenStorageIsNotWritable(t *testing.T) {
 	}
 	if f.discovered.Load() != 0 {
 		t.Fatal("model discovery should not be triggered when saving fails")
+	}
+}
+
+func TestDisableByProviderNameDifferentFromSnapName(t *testing.T) {
+	f := newEnableFixture(t)
+	instance := "gemma4"
+	if err := f.storage.UpsertProviders([]storage.PartialProvider{{Name: "gemma4.work", SnapInstanceName: &instance}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := execute(Disable(f.ctx), "gemma4.work"); err != nil {
+		t.Fatalf("disable: %v", err)
+	}
+
+	providers, err := f.storage.GetProviders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]storage.Provider{"gemma4.work": {Enabled: false, SnapInstanceName: &instance}}
+	if !reflect.DeepEqual(providers, want) {
+		t.Fatalf("got %+v, want %+v", providers, want)
+	}
+	if got, want := f.stdout(), "Disabled gemma4.work\n"; got != want {
+		t.Fatalf("stdout = %q, want %q", got, want)
 	}
 }

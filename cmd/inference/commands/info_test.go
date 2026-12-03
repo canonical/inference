@@ -9,6 +9,7 @@ import (
 	"github.com/canonical/inference/internal/providers"
 	"github.com/canonical/inference/internal/snapcatalog"
 	"github.com/canonical/inference/internal/snapd"
+	"github.com/canonical/inference/internal/storage"
 	"github.com/mattn/go-runewidth"
 )
 
@@ -472,5 +473,28 @@ func TestInfoTableShowsDisabledState(t *testing.T) {
 
 	if got, want := f.stdout(), "qwen3 [snap] - disabled ✗\n"; got != want {
 		t.Fatalf("stdout = %q, want %q", got, want)
+	}
+}
+
+func TestInfoByProviderNameDifferentFromSnapName(t *testing.T) {
+	f := newEnableFixture(t)
+	instance := "gemma4"
+	if err := f.storage.UpsertProviders([]storage.PartialProvider{{Name: "gemma4.work", SnapInstanceName: &instance}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := execute(Info(f.ctx), "gemma4.work", "--format=json"); err != nil {
+		t.Fatal(err)
+	}
+
+	var got infoOutput
+	if err := json.Unmarshal([]byte(f.stdout()), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "gemma4.work" || got.State != "enabled" {
+		t.Fatalf("got name %q state %q, want gemma4.work enabled", got.Name, got.State)
+	}
+	if err := execute(Info(f.ctx), "gemma4"); err == nil {
+		t.Fatal("the snap name must not resolve to a provider named differently")
 	}
 }

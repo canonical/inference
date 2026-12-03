@@ -20,7 +20,7 @@ func Remove(ctx *common.Context) *cobra.Command {
 	cobraCmd := &cobra.Command{
 		Use:               "remove <provider>",
 		Short:             "Remove a provider",
-		Long:              "Remove the inference snap with the provided name.",
+		Long:              "Remove the inference snap installed as the provided provider.",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: common.CompleteSnapNames,
 		SilenceUsage:      true,
@@ -34,11 +34,20 @@ func (cmd *removeCommand) run(cobraCmd *cobra.Command, args []string) error {
 }
 
 func (cmd *removeCommand) remove(cobraCmd *cobra.Command, name string) error {
-	// Validation of the provider is important to only allow snaps from the catalog to be removed
-	if err := common.ValidateSnapName(cmd.ctx.SnapCatalog, name); err != nil {
+	providers, err := cmd.ctx.Storage.GetProviders()
+	if err != nil {
+		return fmt.Errorf("reading storage: %w", err)
+	}
+	snapInstanceName := name
+	if provider, ok := providers[name]; ok && provider.SnapInstanceName != nil {
+		snapInstanceName = *provider.SnapInstanceName
+	}
+
+	// Validation of the snap is important to only allow snaps from the catalog to be removed
+	if err := common.ValidateSnapName(cmd.ctx.SnapCatalog, storage.SnapName(snapInstanceName)); err != nil {
 		return err
 	}
-	if err := common.RemoveSnap(cobraCmd.Context(), cmd.ctx, name); err != nil {
+	if err := common.RemoveSnap(cobraCmd.Context(), cmd.ctx, snapInstanceName); err != nil {
 		return err
 	}
 	if err := cmd.ctx.Storage.RemoveProvider(name); err != nil && !errors.Is(err, storage.ErrProviderNotFound) {

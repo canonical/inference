@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -230,5 +231,32 @@ func TestEnableRequiresSudoWhenStorageIsNotWritable(t *testing.T) {
 	}
 	if f.discovered.Load() != 0 {
 		t.Fatal("model discovery should not be triggered when saving fails")
+	}
+}
+
+func TestEnableByProviderNameDifferentFromSnapName(t *testing.T) {
+	f := newEnableFixture(t)
+	instance := "gemma4"
+	if err := f.storage.UpsertProviders([]storage.PartialProvider{{Name: "gemma4.work", SnapInstanceName: &instance}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.storage.DisableProvider("gemma4.work"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := execute(Enable(f.ctx), "gemma4.work"); err != nil {
+		t.Fatalf("enable: %v", err)
+	}
+
+	providers, err := f.storage.GetProviders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]storage.Provider{"gemma4.work": {Enabled: true, SnapInstanceName: &instance}}
+	if !reflect.DeepEqual(providers, want) {
+		t.Fatalf("got %+v, want %+v", providers, want)
+	}
+	if got, want := f.stdout(), "Enabled gemma4.work\n"; got != want {
+		t.Fatalf("stdout = %q, want %q", got, want)
 	}
 }

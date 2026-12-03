@@ -3,8 +3,10 @@ package commands
 import (
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/canonical/inference/internal/snapcatalog"
 	"github.com/canonical/inference/internal/storage"
 )
 
@@ -84,5 +86,93 @@ func TestRemoveFailureKeepsStorageEntry(t *testing.T) {
 
 	if exists, err := ctx.Storage.ProviderExists("gemma4"); err != nil || !exists {
 		t.Fatalf("ProviderExists = %t, %v; want true, nil", exists, err)
+	}
+}
+
+func removingSnapd(t *testing.T, snapPath string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == snapPath:
+			writeAccepted(w, "remove")
+		case r.Method == http.MethodGet && r.URL.Path == "/v2/changes/remove":
+			writeChangeDone(w)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+	}
+}
+
+func TestRemoveByProviderNameRemovesTheStoredSnapInstance(t *testing.T) {
+	for _, tt := range []struct {
+		instance string
+		snapPath string
+	}{
+		{instance: "gemma4", snapPath: "/v2/snaps/gemma4"},
+		{instance: "gemma4_gpu", snapPath: "/v2/snaps/gemma4_gpu"},
+	} {
+		t.Run(tt.instance, func(t *testing.T) {
+			ctx := newInstallRemoveContext(t, removingSnapd(t, tt.snapPath))
+			if err := ctx.Storage.UpsertProviders([]storage.PartialProvider{
+				{Name: "gemma4.work", SnapInstanceName: &tt.instance},
+				{Name: "other"},
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := execute(Remove(ctx), "gemma4.work"); err != nil {
+				t.Fatalf("remove: %v", err)
+			}
+
+			got, err := ctx.Storage.GetProviders()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := (map[string]storage.Provider{"other": {Enabled: true}}); !reflect.DeepEqual(got, want) {
+				t.Fatalf("got %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestRemoveRefusesStoredInstanceOfASnapOutsideTheCatalog(t *testing.T) {
+	ctx := newInstallRemoveContext(t, installNeverCallsSnapd(t))
+	instance := "firefox"
+	if err := ctx.Storage.UpsertProviders([]storage.PartialProvider{{Name: "gemma4.work", SnapInstanceName: &instance}}); err != nil {
+		t.Fatal(err)
+	}
+
+	err := execute(Remove(ctx), "gemma4.work")
+
+	if err == nil || !strings.Contains(err.Error(), `unknown inference snap "firefox"`) {
+		t.Fatalf("got %v, want an unknown snap error", err)
+	}
+	if exists, _ := ctx.Storage.ProviderExists("gemma4.work"); !exists {
+		t.Fatal("the storage entry must be kept")
+	}
+}
+
+func TestRemoveRefusesNamesThatAreNeitherStoredNorInTheCatalog(t *testing.T) {
+	ctx := newInstallRemoveContext(t, installNeverCallsSnapd(t))
+
+	err := execute(Remove(ctx), "firefox")
+
+	if err == nil || !strings.Contains(err.Error(), `unknown inference snap "firefox"`) {
+		t.Fatalf("got %v, want an unknown snap error", err)
+	}
+}
+
+func TestRemoveStoredNameWinsOverCatalogSnapName(t *testing.T) {
+	ctx := newInstallRemoveContext(t, removingSnapd(t, "/v2/snaps/qwen3-8"))
+	ctx.SnapCatalog = snapcatalog.WriteFakeCatalog(t, `[
+		{"snap":"gemma4","model_name":"Gemma 4","repo_url":"https://example.com/gemma4"},
+		{"snap":"qwen3-8","model_name":"Qwen 3","repo_url":"https://example.com/qwen3-8"}
+	]`)
+	instance := "qwen3-8"
+	if err := ctx.Storage.UpsertProviders([]storage.PartialProvider{{Name: "gemma4", SnapInstanceName: &instance}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := execute(Remove(ctx), "gemma4"); err != nil {
+		t.Fatalf("remove: %v", err)
 	}
 }
