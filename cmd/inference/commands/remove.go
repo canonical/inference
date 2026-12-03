@@ -38,8 +38,12 @@ func (cmd *removeCommand) remove(cobraCmd *cobra.Command, name string) error {
 	if err != nil {
 		return fmt.Errorf("reading storage: %w", err)
 	}
+	provider, ok := providers[name]
+	if !ok {
+		return fmt.Errorf("provider %s %w", name, storage.ErrProviderNotFound)
+	}
 	snapInstanceName := name
-	if provider, ok := providers[name]; ok && provider.SnapInstanceName != nil {
+	if provider.SnapInstanceName != nil {
 		snapInstanceName = *provider.SnapInstanceName
 	}
 

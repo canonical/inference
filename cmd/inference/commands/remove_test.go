@@ -39,20 +39,30 @@ func TestRemoveDeletesProviderFromStorage(t *testing.T) {
 	}
 }
 
-func TestRemoveWithoutStorageEntrySucceeds(t *testing.T) {
-	ctx := newInstallRemoveContext(t, func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/v2/snaps/gemma4":
-			writeAccepted(w, "remove")
-		case r.Method == http.MethodGet && r.URL.Path == "/v2/changes/remove":
-			writeChangeDone(w)
-		default:
-			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
-		}
-	})
+func TestRemoveWithoutStorageEntryFailsWithoutCallingSnapd(t *testing.T) {
+	ctx := newInstallRemoveContext(t, installNeverCallsSnapd(t))
 
-	if err := execute(Remove(ctx), "gemma4"); err != nil {
-		t.Fatalf("remove: %v", err)
+	err := execute(Remove(ctx), "gemma4")
+
+	if err == nil || !strings.Contains(err.Error(), "provider gemma4 does not exist") {
+		t.Fatalf("got %v, want a provider does not exist error", err)
+	}
+}
+
+func TestRemoveBySnapNameOfARenamedProviderFails(t *testing.T) {
+	ctx := newInstallRemoveContext(t, installNeverCallsSnapd(t))
+	instance := "gemma4"
+	if err := ctx.Storage.UpsertProviders([]storage.PartialProvider{{Name: "gemma4.work", SnapInstanceName: &instance}}); err != nil {
+		t.Fatal(err)
+	}
+
+	err := execute(Remove(ctx), "gemma4")
+
+	if err == nil || !strings.Contains(err.Error(), "provider gemma4 does not exist") {
+		t.Fatalf("got %v, want a provider does not exist error", err)
+	}
+	if exists, _ := ctx.Storage.ProviderExists("gemma4.work"); !exists {
+		t.Fatal("the storage entry must be kept")
 	}
 }
 
@@ -152,17 +162,7 @@ func TestRemoveRefusesStoredInstanceOfASnapOutsideTheCatalog(t *testing.T) {
 	}
 }
 
-func TestRemoveRefusesNamesThatAreNeitherStoredNorInTheCatalog(t *testing.T) {
-	ctx := newInstallRemoveContext(t, installNeverCallsSnapd(t))
-
-	err := execute(Remove(ctx), "firefox")
-
-	if err == nil || !strings.Contains(err.Error(), `unknown inference snap "firefox"`) {
-		t.Fatalf("got %v, want an unknown snap error", err)
-	}
-}
-
-func TestRemoveStoredNameWinsOverCatalogSnapName(t *testing.T) {
+func TestRemoveUsesTheStoredInstanceOfAProviderNamedAfterAnotherSnap(t *testing.T) {
 	ctx := newInstallRemoveContext(t, removingSnapd(t, "/v2/snaps/qwen3-8"))
 	ctx.SnapCatalog = snapcatalog.WriteFakeCatalog(t, `[
 		{"snap":"gemma4","model_name":"Gemma 4","repo_url":"https://example.com/gemma4"},
