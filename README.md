@@ -37,6 +37,12 @@ $ inference install gemma4
 Installed gemma4
 ```
 
+Use `--name` to choose the name Inference Manager uses for the provider. It appears in `inference providers` and `inference status`, and prefixes the model IDs, for example `work-gemma/gemma4-e4b`. Names can contain lower case letters, numbers, dots and hyphens:
+```console
+$ inference install gemma4 --name work-gemma
+Installed gemma4
+```
+
 List models:
 ```console
 $ inference models
