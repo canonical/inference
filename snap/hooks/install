@@ -4,6 +4,6 @@ set -eu
 snapctl set http.port="8400"
 snapctl set http.host="127.0.0.1"
 snapctl set http.cors-allowed-origins="localhost,*.localhost,127.0.0.1,[::1]"
-snapctl set http.auth="true"
+snapctl set http.auth="false"
 
 cp "$SNAP/onboarded-snaps.json" "$SNAP_COMMON/onboarded-snaps.json"

@@ -91,7 +91,6 @@ func TestCommandGroups(t *testing.T) {
 		"status":    basicsGroupID,
 		"models":    basicsGroupID,
 		"hardware":  basicsGroupID,
-		"api-token": basicsGroupID,
 		"find":      providersGroupID,
 		"providers": providersGroupID,
 		"info":      providersGroupID,

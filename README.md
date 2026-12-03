@@ -80,24 +80,19 @@ nvidia-gpu     ✓           ✓           ✓           ✓
 
 ### API authentication
 
-The proxy requires an API key, sent by clients as `Authorization: Bearer <key>`.
-This is the standard "API key" field in OpenAI-compatible clients such as Open WebUI, VS Code and JetBrains IDEs.
-The key is generated automatically and stored in a root-only file.
-
-Show the key:
+By default, the proxy accepts unauthenticated connections. To require an API key, sent by clients as `Authorization: Bearer <key>`:
 
 ```console
-sudo inference api-token
+sudo snap set inference http.auth=true
 ```
 
-Generate a new key, invalidating the old one immediately (no restart needed):
+The key is generated automatically on first start and stored in the root-only file `/var/snap/inference/common/api-token`.
+Read it with `sudo cat /var/snap/inference/common/api-token`.
+To use your own key or rotate it, edit or delete that file.
+Changes apply immediately, and a deleted file is regenerated on the next daemon start.
+Use it in the "API key" field of OpenAI-compatible clients such as Open WebUI, VS Code and JetBrains IDEs.
 
-```console
-sudo inference api-token --rotate
-```
-
-> [!WARNING]
-> Disabling authentication lets anyone who can reach the proxy consume the credentials of upstream providers.
+To disable authentication again:
 
 ```console
 sudo snap set inference http.auth=false
