@@ -22,7 +22,7 @@ func Remove(ctx *common.Context) *cobra.Command {
 		Short:             "Remove a provider",
 		Long:              "Remove the inference snap installed as the provided provider.",
 		Args:              cobra.ExactArgs(1),
-		ValidArgsFunction: common.CompleteSnapNames,
+		ValidArgsFunction: common.CompleteProviderNames(ctx),
 		SilenceUsage:      true,
 		RunE:              cmd.run,
 	}

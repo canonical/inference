@@ -3,10 +3,13 @@ package common
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/canonical/inference/internal/snapcatalog"
+	"github.com/canonical/inference/internal/storage"
+	"github.com/spf13/cobra"
 )
 
 func TestIsSnap(t *testing.T) {
@@ -44,5 +47,53 @@ func TestValidateSnapName(t *testing.T) {
 	err := ValidateSnapName(catalog, "unrelated-snap")
 	if err == nil || !strings.Contains(err.Error(), `unknown inference snap "unrelated-snap"`) {
 		t.Fatalf("got %v, want unknown snap error", err)
+	}
+}
+
+func TestCompleteProviderNames(t *testing.T) {
+	store := storage.NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
+	instance := "qwen3-8"
+	if err := store.UpsertProviders([]storage.PartialProvider{
+		{Name: "qwen3.8", SnapInstanceName: &instance},
+		{Name: "gemma4"},
+		{Name: "qwen3-8-gpu"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	complete := CompleteProviderNames(&Context{Storage: store})
+
+	for _, test := range []struct {
+		name       string
+		args       []string
+		toComplete string
+		want       []string
+	}{
+		{name: "all names sorted", want: []string{"gemma4", "qwen3-8-gpu", "qwen3.8"}},
+		{name: "prefix", toComplete: "qwen", want: []string{"qwen3-8-gpu", "qwen3.8"}},
+		{name: "no match", toComplete: "x", want: []string{}},
+		{name: "only the first argument is completed", args: []string{"gemma4"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, directive := complete(nil, test.args, test.toComplete)
+			if !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("got %v, want %v", got, test.want)
+			}
+			if directive != cobra.ShellCompDirectiveNoFileComp {
+				t.Fatalf("got directive %v, want NoFileComp", directive)
+			}
+		})
+	}
+}
+
+func TestCompleteProviderNamesFailsOnUnreadableStorage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "storage.json")
+	if err := os.WriteFile(path, []byte("not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, directive := CompleteProviderNames(&Context{Storage: storage.NewWithPath(path)})(nil, nil, "")
+
+	if directive != cobra.ShellCompDirectiveError {
+		t.Fatalf("got directive %v, want Error", directive)
 	}
 }

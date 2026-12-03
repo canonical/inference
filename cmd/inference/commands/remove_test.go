@@ -8,6 +8,7 @@ import (
 
 	"github.com/canonical/inference/internal/snapcatalog"
 	"github.com/canonical/inference/internal/storage"
+	"github.com/spf13/cobra"
 )
 
 func TestRemoveDeletesProviderFromStorage(t *testing.T) {
@@ -174,5 +175,25 @@ func TestRemoveStoredNameWinsOverCatalogSnapName(t *testing.T) {
 
 	if err := execute(Remove(ctx), "gemma4"); err != nil {
 		t.Fatalf("remove: %v", err)
+	}
+}
+
+func TestProviderCommandsCompleteProviderNamesFromStorage(t *testing.T) {
+	ctx := newInstallRemoveContext(t, installNeverCallsSnapd(t))
+	instance := "gemma4"
+	if err := ctx.Storage.UpsertProviders([]storage.PartialProvider{{Name: "gemma4.work", SnapInstanceName: &instance}}); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, cmd := range map[string]*cobra.Command{
+		"remove":  Remove(ctx),
+		"enable":  Enable(ctx),
+		"disable": Disable(ctx),
+		"info":    Info(ctx),
+	} {
+		got, _ := cmd.ValidArgsFunction(cmd, nil, "")
+		if !reflect.DeepEqual(got, []string{"gemma4.work"}) {
+			t.Errorf("%s: got completions %v, want [gemma4.work]", name, got)
+		}
 	}
 }

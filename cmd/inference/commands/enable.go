@@ -21,7 +21,7 @@ func Enable(ctx *common.Context) *cobra.Command {
 		Short:             "Enable a provider",
 		Long:              "Enable a previously disabled provider to make it visible and available for inference.",
 		Args:              cobra.ExactArgs(1),
-		ValidArgsFunction: common.CompleteSnapNames,
+		ValidArgsFunction: common.CompleteProviderNames(ctx),
 		SilenceUsage:      true,
 		RunE:              cmd.run,
 	}

@@ -2,6 +2,7 @@ package common
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	snapctlenv "github.com/canonical/go-snapctl/env"
@@ -36,6 +37,29 @@ func CompleteSnapNames(_ *cobra.Command, args []string, toComplete string) ([]st
 		}
 	}
 	return matches, cobra.ShellCompDirectiveNoFileComp
+}
+
+// CompleteProviderNames is used for tab completion. It returns the names of the providers kept in storage.
+func CompleteProviderNames(ctx *Context) func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+	return func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		if len(args) > 0 {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+
+		providers, err := ctx.Storage.GetProviders()
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveError
+		}
+
+		matches := make([]string, 0, len(providers))
+		for name := range providers {
+			if strings.HasPrefix(name, toComplete) {
+				matches = append(matches, name)
+			}
+		}
+		sort.Strings(matches)
+		return matches, cobra.ShellCompDirectiveNoFileComp
+	}
 }
 
 // ValidateSnapName checks if the given snap name is present in the catalog.

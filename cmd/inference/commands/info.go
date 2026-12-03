@@ -51,7 +51,7 @@ func Info(ctx *common.Context) *cobra.Command {
 		Short:             "Show information about a provider",
 		Long:              "Show information about an inference provider, including its state, API details, and available engines with their models.",
 		Args:              cobra.ExactArgs(1),
-		ValidArgsFunction: common.CompleteSnapNames,
+		ValidArgsFunction: common.CompleteProviderNames(ctx),
 		SilenceUsage:      true,
 		RunE:              cmd.run,
 	}
