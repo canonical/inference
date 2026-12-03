@@ -13,7 +13,7 @@ import (
 	"github.com/canonical/inference/internal/providers"
 )
 
-func TestModelsHandlerCORSPreflight(t *testing.T) {
+func TestProxyHandlerCORSPreflight(t *testing.T) {
 	for _, policy := range []struct {
 		name           string
 		origin         string
@@ -42,7 +42,7 @@ func TestModelsHandlerCORSPreflight(t *testing.T) {
 				} {
 					t.Run(method+"/"+test.name, func(t *testing.T) {
 						lister := &fakeProviders{}
-						handler := NewModelsHandler(lister, http.DefaultClient, discardLogger(), policy.allowedOrigins)
+						handler := NewProxyHandler(lister, http.DefaultClient, discardLogger(), policy.allowedOrigins)
 						request := httptest.NewRequest(http.MethodOptions, "/v1/chat/completions", nil)
 						request.Header.Set("Origin", policy.origin)
 						request.Header.Set("Access-Control-Request-Method", method)
@@ -82,7 +82,7 @@ func TestModelsHandlerCORSPreflight(t *testing.T) {
 	}
 }
 
-func TestModelsHandlerOriginlessRequests(t *testing.T) {
+func TestProxyHandlerOriginlessRequests(t *testing.T) {
 	var upstreamCalls atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		upstreamCalls.Add(1)
@@ -107,7 +107,7 @@ func TestModelsHandlerOriginlessRequests(t *testing.T) {
 			upstreamCalls.Store(0)
 			lister := &fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/v1"}}}
 			var logs strings.Builder
-			handler := NewModelsHandler(lister, upstream.Client(), slog.New(slog.NewTextHandler(&logs, nil)), defaultOrigins)
+			handler := NewProxyHandler(lister, upstream.Client(), slog.New(slog.NewTextHandler(&logs, nil)), defaultOrigins)
 			request := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
 			if test.fetchSite != "" {
 				request.Header.Set("Sec-Fetch-Site", test.fetchSite)
@@ -168,7 +168,7 @@ func assertCORS(t *testing.T, header http.Header, origin string) {
 	}
 }
 
-func TestModelsHandlerOriginPolicy(t *testing.T) {
+func TestProxyHandlerOriginPolicy(t *testing.T) {
 	for _, test := range []struct {
 		origin string
 		allow  bool
@@ -238,9 +238,9 @@ func TestModelsHandlerOriginPolicy(t *testing.T) {
 				_, _ = w.Write([]byte(`{"data":[{"id":"native-model"}]}`))
 			}))
 			defer upstream.Close()
-			handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/v1"}}}, upstream.Client(), discardLogger(), defaultOrigins)
+			handler := NewProxyHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/v1"}}}, upstream.Client(), discardLogger(), defaultOrigins)
 
-			if err := handler.Refresh(context.Background()); err != nil {
+			if err := handler.RefreshRouting(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			upstreamCalls.Store(0)
@@ -284,7 +284,7 @@ func TestModelsHandlerOriginPolicy(t *testing.T) {
 	}
 }
 
-func TestModelsHandlerRejectsInvalidCORSRequests(t *testing.T) {
+func TestProxyHandlerRejectsInvalidCORSRequests(t *testing.T) {
 	for name, allowedOrigins := range map[string][]string{
 		"default":    defaultOrigins,
 		"configured": append([]string{"https://client.example"}, defaultOrigins...),
@@ -301,7 +301,7 @@ func TestModelsHandlerRejectsInvalidCORSRequests(t *testing.T) {
 			} {
 				t.Run(test.name, func(t *testing.T) {
 					lister := &fakeProviders{}
-					handler := NewModelsHandler(lister, http.DefaultClient, discardLogger(), allowedOrigins)
+					handler := NewProxyHandler(lister, http.DefaultClient, discardLogger(), allowedOrigins)
 
 					request := httptest.NewRequest(http.MethodOptions, "/v1/models", nil)
 					request.Header["Origin"] = test.origins
@@ -321,8 +321,8 @@ func TestModelsHandlerRejectsInvalidCORSRequests(t *testing.T) {
 	}
 }
 
-func TestModelsHandlerAllowedOrigins(t *testing.T) {
-	handler := NewModelsHandler(&fakeProviders{}, http.DefaultClient, discardLogger(), ParseAllowedOrigins("localhost, https://client.example, https://*.apps.example ,app.example,,*.local.example"))
+func TestProxyHandlerAllowedOrigins(t *testing.T) {
+	handler := NewProxyHandler(&fakeProviders{}, http.DefaultClient, discardLogger(), ParseAllowedOrigins("localhost, https://client.example, https://*.apps.example ,app.example,,*.local.example"))
 	for _, test := range []struct {
 		origin string
 		allow  bool
@@ -363,8 +363,8 @@ func TestModelsHandlerAllowedOrigins(t *testing.T) {
 	}
 }
 
-func TestModelsHandlerEmptyAllowedOriginsRejectsLocalhost(t *testing.T) {
-	handler := NewModelsHandler(&fakeProviders{}, http.DefaultClient, discardLogger(), nil)
+func TestProxyHandlerEmptyAllowedOriginsRejectsLocalhost(t *testing.T) {
+	handler := NewProxyHandler(&fakeProviders{}, http.DefaultClient, discardLogger(), nil)
 	request := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
 	request.Header.Set("Origin", "http://localhost:3000")
 	response := httptest.NewRecorder()
@@ -384,7 +384,7 @@ func TestParseAllowedOrigins(t *testing.T) {
 	}
 }
 
-func TestModelsHandlerOriginErrorMessages(t *testing.T) {
+func TestProxyHandlerOriginErrorMessages(t *testing.T) {
 	for _, test := range []struct {
 		name    string
 		origins []string
@@ -412,7 +412,7 @@ func TestModelsHandlerOriginErrorMessages(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var logs strings.Builder
-			handler := NewModelsHandler(nil, http.DefaultClient, slog.New(slog.NewJSONHandler(&logs, nil)), defaultOrigins)
+			handler := NewProxyHandler(nil, http.DefaultClient, slog.New(slog.NewJSONHandler(&logs, nil)), defaultOrigins)
 			request := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
 			request.Header["Origin"] = test.origins
 			response := httptest.NewRecorder()
@@ -449,9 +449,9 @@ func TestModelsHandlerOriginErrorMessages(t *testing.T) {
 	}
 }
 
-func TestModelsHandlerRejectsExternalWebSocketOrigin(t *testing.T) {
+func TestProxyHandlerRejectsExternalWebSocketOrigin(t *testing.T) {
 	lister := &fakeProviders{}
-	handler := NewModelsHandler(lister, http.DefaultClient, discardLogger(), defaultOrigins)
+	handler := NewProxyHandler(lister, http.DefaultClient, discardLogger(), defaultOrigins)
 
 	for _, method := range []string{http.MethodGet, http.MethodOptions} {
 		request := httptest.NewRequest(method, "/v1/realtime?model=provider/native-model", nil)

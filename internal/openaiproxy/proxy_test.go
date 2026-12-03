@@ -57,8 +57,8 @@ func TestProxyUsesStartupSnapshotAndRewritesQualifiedModel(t *testing.T) {
 	defer upstream.Close()
 
 	lister := &fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/api/v1?source=proxy"}}}
-	handler := NewModelsHandler(lister, upstream.Client(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), defaultOrigins)
-	if err := handler.Refresh(context.Background()); err != nil {
+	handler := NewProxyHandler(lister, upstream.Client(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), defaultOrigins)
+	if err := handler.RefreshRouting(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	request := httptest.NewRequest(
@@ -152,11 +152,11 @@ func TestProxyLoggingLevels(t *testing.T) {
 							Request:    request,
 						}, nil
 					})
-					handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{
+					handler := NewProxyHandler(&fakeProviders{list: []providers.Provider{{
 						Name:    "provider",
 						BaseURL: "http://test-user:test-password@provider.test/v1?token=private-query#private-fragment",
 					}}}, &http.Client{Transport: transport}, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: level})), nil)
-					if err := handler.Refresh(context.Background()); err != nil {
+					if err := handler.RefreshRouting(context.Background()); err != nil {
 						t.Fatal(err)
 					}
 					logs.Reset()
@@ -211,7 +211,7 @@ func TestProxyLoggingLevels(t *testing.T) {
 
 func TestDebugLogsEveryHandledRequest(t *testing.T) {
 	var logs bytes.Buffer
-	handler := NewModelsHandler(&fakeProviders{}, nil, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), defaultOrigins)
+	handler := NewProxyHandler(&fakeProviders{}, nil, slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), defaultOrigins)
 	for _, path := range []string{"/", "/v1", "/v1/models", "/v1/models/missing", "/missing", "/v1/chat/completions"} {
 		t.Run(path, func(t *testing.T) {
 			logs.Reset()
@@ -245,7 +245,7 @@ func TestRedactURLErrorOmitsURLCredentialsAndQuery(t *testing.T) {
 
 func TestProxyDoesNotRefreshWithoutSnapshot(t *testing.T) {
 	lister := &fakeProviders{}
-	handler := NewModelsHandler(lister, http.DefaultClient, discardLogger(), defaultOrigins)
+	handler := NewProxyHandler(lister, http.DefaultClient, discardLogger(), defaultOrigins)
 
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(
@@ -278,7 +278,7 @@ func TestProxyRejectsUnqualifiedModel(t *testing.T) {
 	defer upstream.Close()
 
 	lister := &fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/v1"}}}
-	handler := NewModelsHandler(lister, upstream.Client(), discardLogger(), defaultOrigins)
+	handler := NewProxyHandler(lister, upstream.Client(), discardLogger(), defaultOrigins)
 
 	modelsResponse := httptest.NewRecorder()
 	handler.ServeHTTP(modelsResponse, httptest.NewRequest(http.MethodGet, "/v1/models", nil))
@@ -315,11 +315,11 @@ func TestProxyQualifiedModelsDoNotCollideWithNativeModelIDs(t *testing.T) {
 	second := providerServer("second", "first/model")
 	defer second.Close()
 
-	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{
+	handler := NewProxyHandler(&fakeProviders{list: []providers.Provider{
 		{Name: "first", BaseURL: first.URL + "/v1"},
 		{Name: "second", BaseURL: second.URL + "/v1"},
 	}}, first.Client(), discardLogger(), nil)
-	if err := handler.Refresh(context.Background()); err != nil {
+	if err := handler.RefreshRouting(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -374,9 +374,9 @@ func TestProxyFlushesStreamingResponse(t *testing.T) {
 			}))
 			defer upstream.Close()
 
-			handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/v1"}}}, upstream.Client(), discardLogger(), test.allowedOrigins)
+			handler := NewProxyHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/v1"}}}, upstream.Client(), discardLogger(), test.allowedOrigins)
 
-			if err := handler.Refresh(context.Background()); err != nil {
+			if err := handler.RefreshRouting(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			proxyServer := httptest.NewServer(handler)
@@ -438,8 +438,8 @@ func TestProxyAllowedOriginOnUpstreamError(t *testing.T) {
 			Request:    request,
 		}, nil
 	})}
-	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: "http://provider.test/v1"}}}, client, discardLogger(), []string{"https://client.example"})
-	if err := handler.Refresh(context.Background()); err != nil {
+	handler := NewProxyHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: "http://provider.test/v1"}}}, client, discardLogger(), []string{"https://client.example"})
+	if err := handler.RefreshRouting(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	request := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"provider/native-model"}`))
@@ -507,8 +507,8 @@ func TestProxyRewritesNonJSONModelRepresentations(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/api/v1?source=proxy"}}}, upstream.Client(), discardLogger(), defaultOrigins)
-	if err := handler.Refresh(context.Background()); err != nil {
+	handler := NewProxyHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/api/v1?source=proxy"}}}, upstream.Client(), discardLogger(), defaultOrigins)
+	if err := handler.RefreshRouting(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -711,8 +711,8 @@ func TestProxyRecoversTruncatedUpstreamStream(t *testing.T) {
 			Request:       request,
 		}, nil
 	})
-	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: "http://provider.test/v1"}}}, &http.Client{Transport: transport}, slog.New(slog.NewTextHandler(&logs, nil)), defaultOrigins)
-	if err := handler.Refresh(context.Background()); err != nil {
+	handler := NewProxyHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: "http://provider.test/v1"}}}, &http.Client{Transport: transport}, slog.New(slog.NewTextHandler(&logs, nil)), defaultOrigins)
+	if err := handler.RefreshRouting(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan struct{})
