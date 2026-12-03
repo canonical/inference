@@ -45,12 +45,13 @@ type Engine struct {
 }
 
 type Provider struct {
-	Name       string
-	Backend    ProviderBackend
-	State      LifecycleState
-	Connection ConnectionState
-	BaseURL    string
-	Engines    []Engine
+	Name             string
+	SnapInstanceName string
+	Backend          ProviderBackend
+	State            LifecycleState
+	Connection       ConnectionState
+	BaseURL          string
+	Engines          []Engine
 }
 
 type ProviderIdentity struct {
@@ -160,6 +161,16 @@ func (s *service) readSharedProviders(ctx context.Context) (connected, existing 
 		return nil, nil, nil, err
 	}
 
+	if s.storage != nil {
+		stored, err := s.storage.GetProviders()
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("reading provider storage: %w", err)
+		}
+		var resolutionIssues []Issue
+		connectedEntries, resolutionIssues = applyStoredNames(connectedEntries, stored)
+		issues = append(issues, resolutionIssues...)
+	}
+
 	existing, err = ExistingOpenAIProviders(ctx)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("reading existing OpenAI providers: %w", err)
@@ -187,7 +198,8 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 		if s.syncStorage {
 			upserts := make([]storage.PartialProvider, len(connectedProviders))
 			for i, provider := range connectedProviders {
-				upserts[i] = storage.PartialProvider{Name: provider.Name}
+				snapInstanceName := provider.SnapInstanceName
+				upserts[i] = storage.PartialProvider{Name: provider.Name, SnapInstanceName: &snapInstanceName}
 			}
 			if err := s.storage.UpsertProviders(upserts); err != nil {
 				return nil, fmt.Errorf("syncing provider storage: %w", err)
@@ -206,6 +218,7 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 	for _, provider := range connectedProviders {
 		key := provider.Identity()
 		if existing, ok := merged[key]; ok {
+			existing.SnapInstanceName = provider.SnapInstanceName
 			existing.Connection = provider.Connection
 			existing.BaseURL = provider.BaseURL
 			merged[key] = existing

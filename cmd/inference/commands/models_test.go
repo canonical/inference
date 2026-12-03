@@ -292,7 +292,7 @@ func newDisabledFixture(t *testing.T) disabledFixture {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		env := "OPENAI_BASE_URL=" + baseURL + "\nSNAP_NAME=" + name + "\n"
+		env := "OPENAI_BASE_URL=" + baseURL + "\nSNAP_INSTANCE_NAME=" + name + "\n"
 		if err := os.WriteFile(filepath.Join(dir, "provider.env"), []byte(env), 0o644); err != nil {
 			t.Fatal(err)
 		}

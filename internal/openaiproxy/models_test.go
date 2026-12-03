@@ -309,7 +309,7 @@ func writeProvider(t *testing.T, root, directory, name, baseURL string) {
 	if err := os.Mkdir(providerDirectory, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	contents := "SNAP_NAME=" + name + "\nOPENAI_BASE_URL=" + baseURL + "\n"
+	contents := "SNAP_INSTANCE_NAME=" + name + "\nOPENAI_BASE_URL=" + baseURL + "\n"
 	if err := os.WriteFile(filepath.Join(providerDirectory, "provider.env"), []byte(contents), 0o644); err != nil {
 		t.Fatal(err)
 	}

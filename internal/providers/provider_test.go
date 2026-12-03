@@ -163,8 +163,8 @@ func TestFindReturnsCatalogEngines(t *testing.T) {
 		 "engines":[{"name":"cpu","runtime":"llamacpp","default_model":"smollm2-135m","models":["smollm2-135m"]}]}
 	]`)
 	root := t.TempDir()
-	writeProviderEnv(t, root, "smollm2-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_NAME=smollm2\n")
-	writeProviderEnv(t, root, "custom-mount", "OPENAI_BASE_URL=http://localhost:8081/v1\nSNAP_NAME=custom\n")
+	writeProviderEnv(t, root, "smollm2-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_INSTANCE_NAME=smollm2\n")
+	writeProviderEnv(t, root, "custom-mount", "OPENAI_BASE_URL=http://localhost:8081/v1\nSNAP_INSTANCE_NAME=custom\n")
 	client, _ := snapd.NewFakeServer(t, map[string]string{
 		"smollm2": snapd.SnapStatusActive,
 		"custom":  snapd.SnapStatusActive,

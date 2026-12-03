@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/canonical/inference/internal/storage"
 	"github.com/joho/godotenv"
 )
 
@@ -44,7 +45,7 @@ func readConnectedProviders(root string) ([]connectedProvider, []Issue, error) {
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 	connected := make([]connectedProvider, 0, len(entries))
 	issues := []Issue{}
-	envPathsByName := make(map[string]string, len(entries))
+	envPathsByInstanceName := make(map[string]string, len(entries))
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
@@ -55,13 +56,13 @@ func readConnectedProviders(root string) ([]connectedProvider, []Issue, error) {
 			issues = append(issues, newSharedProviderIssue("%v", err))
 			continue
 		}
-		if firstPath, exists := envPathsByName[provider.Name]; exists {
+		if firstPath, exists := envPathsByInstanceName[provider.SnapInstanceName]; exists {
 			issues = append(issues, newSharedProviderIssue(
-				"duplicate provider name %q in %s, already defined in %s", provider.Name, provider.envPath, firstPath,
+				"duplicate snap instance name %q in %s, already defined in %s", provider.SnapInstanceName, provider.envPath, firstPath,
 			))
 			continue
 		}
-		envPathsByName[provider.Name] = provider.envPath
+		envPathsByInstanceName[provider.SnapInstanceName] = provider.envPath
 		connected = append(connected, provider)
 	}
 	sort.Slice(connected, func(i, j int) bool { return connected[i].Name < connected[j].Name })
@@ -78,9 +79,9 @@ func readConnectedProvider(directory string) (connectedProvider, error) {
 		return connectedProvider{}, fmt.Errorf("cannot read %s: %w", envPath, err)
 	}
 
-	name := values["SNAP_NAME"]
-	if name == "" {
-		return connectedProvider{}, fmt.Errorf("missing SNAP_NAME in %s", envPath)
+	snapInstanceName := values["SNAP_INSTANCE_NAME"]
+	if snapInstanceName == "" {
+		return connectedProvider{}, fmt.Errorf("missing SNAP_INSTANCE_NAME in %s", envPath)
 	}
 	baseURL := values["OPENAI_BASE_URL"]
 	if baseURL == "" {
@@ -92,14 +93,64 @@ func readConnectedProvider(directory string) (connectedProvider, error) {
 
 	return connectedProvider{
 		Provider: Provider{
-			Name:       name,
-			Backend:    BackendSnap,
-			State:      StateUnknown,
-			Connection: ConnectionConnected,
-			BaseURL:    baseURL,
+			Name:             snapInstanceName,
+			SnapInstanceName: snapInstanceName,
+			Backend:          BackendSnap,
+			State:            StateUnknown,
+			Connection:       ConnectionConnected,
+			BaseURL:          baseURL,
 		},
 		envPath: envPath,
 	}, nil
+}
+
+// applyStoredNames searches storage for providers matching the snap instance names
+// and applies the stored names to the connected providers. Duplicate names are reported as issues.
+func applyStoredNames(connected []connectedProvider, stored map[string]storage.Provider) ([]connectedProvider, []Issue) {
+	storedNames := make([]string, 0, len(stored))
+	for name := range stored {
+		storedNames = append(storedNames, name)
+	}
+	sort.Strings(storedNames)
+
+	// build reverse lookup, from snap instance name to stored provider name
+	namesBySnapInstanceName := make(map[string]string, len(stored))
+	for _, name := range storedNames {
+		instanceName := stored[name].SnapInstanceName
+		if instanceName == nil {
+			continue
+		}
+		if _, exists := namesBySnapInstanceName[*instanceName]; !exists {
+			namesBySnapInstanceName[*instanceName] = name
+		}
+	}
+
+	matched := make([]connectedProvider, 0, len(connected))
+	unmatched := make([]connectedProvider, 0, len(connected))
+	for _, provider := range connected {
+		if name, ok := namesBySnapInstanceName[provider.SnapInstanceName]; ok {
+			provider.Name = name
+			matched = append(matched, provider)
+		} else {
+			unmatched = append(unmatched, provider)
+		}
+	}
+
+	resolved := make([]connectedProvider, 0, len(connected))
+	issues := []Issue{}
+	envPathsByName := make(map[string]string, len(connected))
+	for _, provider := range append(matched, unmatched...) {
+		if firstPath, exists := envPathsByName[provider.Name]; exists {
+			issues = append(issues, newSharedProviderIssue(
+				"duplicate provider name %q in %s, already defined in %s", provider.Name, provider.envPath, firstPath,
+			))
+			continue
+		}
+		envPathsByName[provider.Name] = provider.envPath
+		resolved = append(resolved, provider)
+	}
+	sort.Slice(resolved, func(i, j int) bool { return resolved[i].Name < resolved[j].Name })
+	return resolved, issues
 }
 
 func verifyBaseURL(value string) error {

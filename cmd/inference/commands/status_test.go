@@ -101,7 +101,7 @@ func TestStatusPrintsHintWhenProvidersAreRejected(t *testing.T) {
 	if err := os.Mkdir(providerDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(providerDir, "provider.env"), []byte("SNAP_NAME=gemma4\nUNIX_SOCKET=x.sock\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(providerDir, "provider.env"), []byte("SNAP_INSTANCE_NAME=gemma4\nUNIX_SOCKET=x.sock\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

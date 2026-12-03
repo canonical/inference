@@ -30,7 +30,7 @@ func TestConnectedSnapProviders(t *testing.T) {
 	writeProviderEnv(t, root, "custom", `
 		# custom provider
 		OPENAI_BASE_URL="https://user:password@example.com/v1/?region=eu#backend"
-		SNAP_NAME=custom
+		SNAP_INSTANCE_NAME=custom
 	`)
 
 	got, issues, err := ConnectedSnapProviders(root)
@@ -38,11 +38,12 @@ func TestConnectedSnapProviders(t *testing.T) {
 		t.Fatalf("ConnectedSnapProviders: %v", err)
 	}
 	want := Provider{
-		Name:       "custom",
-		Backend:    BackendSnap,
-		State:      StateUnknown,
-		Connection: ConnectionConnected,
-		BaseURL:    "https://user:password@example.com/v1/?region=eu#backend",
+		Name:             "custom",
+		SnapInstanceName: "custom",
+		Backend:          BackendSnap,
+		State:            StateUnknown,
+		Connection:       ConnectionConnected,
+		BaseURL:          "https://user:password@example.com/v1/?region=eu#backend",
 	}
 	if len(got) != 1 || !reflect.DeepEqual(got[0], want) {
 		t.Fatalf("got %+v, want [%+v]", got, want)
@@ -74,32 +75,32 @@ func TestConnectedSnapProvidersRejectsInvalidEntries(t *testing.T) {
 		},
 		{
 			name: "missing base URL",
-			env:  ptr("SNAP_NAME=custom\nUNIX_SOCKET=x.sock\n"),
+			env:  ptr("SNAP_INSTANCE_NAME=custom\nUNIX_SOCKET=x.sock\n"),
 			want: "Cannot use shared provider: missing OPENAI_BASE_URL in %[1]s/custom/provider.env",
 		},
 		{
 			name: "empty base URL",
-			env:  ptr("SNAP_NAME=custom\nOPENAI_BASE_URL=\n"),
+			env:  ptr("SNAP_INSTANCE_NAME=custom\nOPENAI_BASE_URL=\n"),
 			want: "Cannot use shared provider: missing OPENAI_BASE_URL in %[1]s/custom/provider.env",
 		},
 		{
 			name: "base URL with an unsupported scheme",
-			env:  ptr("SNAP_NAME=custom\nOPENAI_BASE_URL=ftp://example.com\n"),
+			env:  ptr("SNAP_INSTANCE_NAME=custom\nOPENAI_BASE_URL=ftp://example.com\n"),
 			want: "Cannot use shared provider: invalid OPENAI_BASE_URL in %[1]s/custom/provider.env: scheme must be http or https",
 		},
 		{
 			name: "base URL without a host",
-			env:  ptr("SNAP_NAME=custom\nOPENAI_BASE_URL=http:///v1\n"),
+			env:  ptr("SNAP_INSTANCE_NAME=custom\nOPENAI_BASE_URL=http:///v1\n"),
 			want: "Cannot use shared provider: invalid OPENAI_BASE_URL in %[1]s/custom/provider.env: has no host",
 		},
 		{
-			name: "missing snap name",
+			name: "missing snap instance name",
 			env:  ptr("OPENAI_BASE_URL=http://localhost:8081/v1\n"),
-			want: "Cannot use shared provider: missing SNAP_NAME in %[1]s/custom/provider.env",
+			want: "Cannot use shared provider: missing SNAP_INSTANCE_NAME in %[1]s/custom/provider.env",
 		},
 		{
 			name: "unreadable env file",
-			env:  ptr("SNAP_NAME='unterminated\n"),
+			env:  ptr("SNAP_INSTANCE_NAME='unterminated\n"),
 			want: "Cannot use shared provider: cannot read %[1]s/custom/provider.env: ",
 		},
 	}
@@ -132,7 +133,7 @@ func TestConnectedSnapProvidersRejectsInvalidEntries(t *testing.T) {
 
 func TestConnectedSnapProvidersDoesNotLeakCredentialsInIssues(t *testing.T) {
 	root := t.TempDir()
-	writeProviderEnv(t, root, "custom", "SNAP_NAME=custom\nOPENAI_BASE_URL=http://user:secret@exa mple.com/v1\n")
+	writeProviderEnv(t, root, "custom", "SNAP_INSTANCE_NAME=custom\nOPENAI_BASE_URL=http://user:secret@exa mple.com/v1\n")
 
 	_, issues, err := ConnectedSnapProviders(root)
 	if err != nil {
@@ -144,25 +145,77 @@ func TestConnectedSnapProvidersDoesNotLeakCredentialsInIssues(t *testing.T) {
 	}
 }
 
-func TestConnectedSnapProvidersIgnoresSnapInstanceName(t *testing.T) {
+func TestConnectedSnapProvidersReadSnapInstanceName(t *testing.T) {
 	root := t.TempDir()
 	writeProviderEnv(t, root, "a", "SNAP_NAME=gemma4\nSNAP_INSTANCE_NAME=gemma4_2\nOPENAI_BASE_URL=http://localhost:8080/v1\n")
-	writeProviderEnv(t, root, "b", "SNAP_NAME=qwen3\nSNAP_INSTANCE_NAME=\nOPENAI_BASE_URL=http://localhost:8081/v1\n")
+	writeProviderEnv(t, root, "b", "SNAP_NAME=qwen3\nSNAP_INSTANCE_NAME=qwen3\nOPENAI_BASE_URL=http://localhost:8081/v1\n")
 
 	got, issues, err := ConnectedSnapProviders(root)
 	if err != nil {
 		t.Fatalf("ConnectedSnapProviders: %v", err)
 	}
-	if len(got) != 2 || got[0].Name != "gemma4" || got[1].Name != "qwen3" || len(issues) != 0 {
-		t.Fatalf("got providers %+v and issues %+v, want gemma4 and qwen3 without issues", got, issues)
+	if len(issues) != 0 || len(got) != 2 {
+		t.Fatalf("got providers %+v and issues %+v, want two providers without issues", got, issues)
+	}
+	if got[0].Name != "gemma4_2" || got[0].SnapInstanceName != "gemma4_2" {
+		t.Fatalf("got %+v, want name gemma4_2 and snap instance name gemma4_2", got[0])
+	}
+	if got[1].Name != "qwen3" || got[1].SnapInstanceName != "qwen3" {
+		t.Fatalf("got %+v, want name and snap instance name qwen3", got[1])
+	}
+}
+
+func TestApplyStoredNames(t *testing.T) {
+	instance := func(name string) *string { return &name }
+	connected := []connectedProvider{
+		{Provider: Provider{Name: "gemma4", SnapInstanceName: "gemma4"}, envPath: "/share/a/provider.env"},
+		{Provider: Provider{Name: "qwen3-8", SnapInstanceName: "qwen3-8"}, envPath: "/share/b/provider.env"},
+		{Provider: Provider{Name: "other", SnapInstanceName: "other"}, envPath: "/share/c/provider.env"},
+	}
+	stored := map[string]storage.Provider{
+		"qwen3.8": {Enabled: true, SnapInstanceName: instance("qwen3-8")},
+		"other":   {Enabled: true},
+	}
+
+	resolved, issues := applyStoredNames(connected, stored)
+	if len(issues) != 0 {
+		t.Fatalf("got issues %+v, want none", issues)
+	}
+	var names []string
+	for _, provider := range resolved {
+		names = append(names, provider.Name)
+	}
+	if want := []string{"gemma4", "other", "qwen3.8"}; !reflect.DeepEqual(names, want) {
+		t.Fatalf("got names %v, want %v", names, want)
+	}
+}
+
+func TestApplyStoredNamesRejectsDuplicateNames(t *testing.T) {
+	instance := func(name string) *string { return &name }
+	connected := []connectedProvider{
+		{Provider: Provider{Name: "foo", SnapInstanceName: "foo"}, envPath: "/share/a/provider.env"},
+		{Provider: Provider{Name: "bar", SnapInstanceName: "bar"}, envPath: "/share/b/provider.env"},
+	}
+	stored := map[string]storage.Provider{"foo": {Enabled: true, SnapInstanceName: instance("bar")}}
+
+	resolved, issues := applyStoredNames(connected, stored)
+	if len(resolved) != 1 || resolved[0].SnapInstanceName != "bar" {
+		t.Fatalf("got %+v, want only the provider stored as foo", resolved)
+	}
+	want := []Issue{{Details: `Cannot use shared provider: duplicate provider name "foo" in /share/a/provider.env, already defined in /share/b/provider.env`}}
+	if resolved[0].Name != "foo" {
+		t.Fatalf("got name %q, want foo", resolved[0].Name)
+	}
+	if !reflect.DeepEqual(issues, want) {
+		t.Fatalf("got issues %+v, want %+v", issues, want)
 	}
 }
 
 func TestConnectedSnapProvidersKeepsFirstProviderOnDuplicateSnapName(t *testing.T) {
 	root := t.TempDir()
-	writeProviderEnv(t, root, "a", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_NAME=same\n")
-	writeProviderEnv(t, root, "b", "OPENAI_BASE_URL=http://localhost:8081/v1\nSNAP_NAME=same\n")
-	writeProviderEnv(t, root, "c", "OPENAI_BASE_URL=http://localhost:8082/v1\nSNAP_NAME=same\n")
+	writeProviderEnv(t, root, "a", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_INSTANCE_NAME=same\n")
+	writeProviderEnv(t, root, "b", "OPENAI_BASE_URL=http://localhost:8081/v1\nSNAP_INSTANCE_NAME=same\n")
+	writeProviderEnv(t, root, "c", "OPENAI_BASE_URL=http://localhost:8082/v1\nSNAP_INSTANCE_NAME=same\n")
 
 	got, issues, err := ConnectedSnapProviders(root)
 	if err != nil {
@@ -173,9 +226,9 @@ func TestConnectedSnapProvidersKeepsFirstProviderOnDuplicateSnapName(t *testing.
 	}
 	first := filepath.Join(root, "a", "provider.env")
 	wantIssues := []Issue{
-		{Details: fmt.Sprintf("Cannot use shared provider: duplicate provider name %q in %s, already defined in %s",
+		{Details: fmt.Sprintf("Cannot use shared provider: duplicate snap instance name %q in %s, already defined in %s",
 			"same", filepath.Join(root, "b", "provider.env"), first)},
-		{Details: fmt.Sprintf("Cannot use shared provider: duplicate provider name %q in %s, already defined in %s",
+		{Details: fmt.Sprintf("Cannot use shared provider: duplicate snap instance name %q in %s, already defined in %s",
 			"same", filepath.Join(root, "c", "provider.env"), first)},
 	}
 	if !reflect.DeepEqual(issues, wantIssues) {
@@ -185,8 +238,8 @@ func TestConnectedSnapProvidersKeepsFirstProviderOnDuplicateSnapName(t *testing.
 
 func TestConnectedSnapProvidersRejectedEntryDoesNotTakeTheName(t *testing.T) {
 	root := t.TempDir()
-	writeProviderEnv(t, root, "a", "SNAP_NAME=same\n")
-	writeProviderEnv(t, root, "b", "OPENAI_BASE_URL=http://localhost:8081/v1\nSNAP_NAME=same\n")
+	writeProviderEnv(t, root, "a", "SNAP_INSTANCE_NAME=same\n")
+	writeProviderEnv(t, root, "b", "OPENAI_BASE_URL=http://localhost:8081/v1\nSNAP_INSTANCE_NAME=same\n")
 
 	got, issues, err := ConnectedSnapProviders(root)
 	if err != nil {
@@ -199,8 +252,8 @@ func TestConnectedSnapProvidersRejectedEntryDoesNotTakeTheName(t *testing.T) {
 
 func TestConnectedSnapProvidersKeepsValidProvidersNextToInvalidOnes(t *testing.T) {
 	root := t.TempDir()
-	writeProviderEnv(t, root, "broken", "SNAP_NAME=broken\nOPENAI_BASE_URL=not a url\n")
-	writeProviderEnv(t, root, "healthy", "SNAP_NAME=healthy\nOPENAI_BASE_URL=http://localhost:8080/v1\n")
+	writeProviderEnv(t, root, "broken", "SNAP_INSTANCE_NAME=broken\nOPENAI_BASE_URL=not a url\n")
+	writeProviderEnv(t, root, "healthy", "SNAP_INSTANCE_NAME=healthy\nOPENAI_BASE_URL=http://localhost:8080/v1\n")
 	if err := os.Mkdir(filepath.Join(root, "empty"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -236,8 +289,8 @@ func TestRejectConfiguredCollisions(t *testing.T) {
 
 func TestServiceListsAndReportsIssuesSeparately(t *testing.T) {
 	root := t.TempDir()
-	writeProviderEnv(t, root, "healthy", "SNAP_NAME=healthy\nOPENAI_BASE_URL=http://localhost:8080/v1\n")
-	writeProviderEnv(t, root, "socket-only", "SNAP_NAME=socket-only\nUNIX_SOCKET=x.sock\n")
+	writeProviderEnv(t, root, "healthy", "SNAP_INSTANCE_NAME=healthy\nOPENAI_BASE_URL=http://localhost:8080/v1\n")
+	writeProviderEnv(t, root, "socket-only", "SNAP_INSTANCE_NAME=socket-only\nUNIX_SOCKET=x.sock\n")
 	if err := os.Mkdir(filepath.Join(root, "without-env"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -278,8 +331,8 @@ func TestListMergesCatalogAndConnectedProviders(t *testing.T) {
 		{"snap":"disconnected","model_name":"Disconnected","repo_url":"https://example.com/disconnected"}
 	]`)
 	root := t.TempDir()
-	writeProviderEnv(t, root, "published-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_NAME=published\n")
-	writeProviderEnv(t, root, "custom-mount", "OPENAI_BASE_URL=http://localhost:8081/v1\nSNAP_NAME=custom\n")
+	writeProviderEnv(t, root, "published-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_INSTANCE_NAME=published\n")
+	writeProviderEnv(t, root, "custom-mount", "OPENAI_BASE_URL=http://localhost:8081/v1\nSNAP_INSTANCE_NAME=custom\n")
 	client, _ := snapd.NewFakeServer(t, map[string]string{
 		"published": snapd.SnapStatusActive,
 		"custom":    snapd.SnapStatusInstalled,
@@ -291,11 +344,12 @@ func TestListMergesCatalogAndConnectedProviders(t *testing.T) {
 	}
 	want := []Provider{
 		{
-			Name:       "custom",
-			Backend:    BackendSnap,
-			State:      StateDisabled,
-			Connection: ConnectionConnected,
-			BaseURL:    "http://localhost:8081/v1",
+			Name:             "custom",
+			SnapInstanceName: "custom",
+			Backend:          BackendSnap,
+			State:            StateDisabled,
+			Connection:       ConnectionConnected,
+			BaseURL:          "http://localhost:8081/v1",
 		},
 		{
 			Name:       "disconnected",
@@ -304,11 +358,12 @@ func TestListMergesCatalogAndConnectedProviders(t *testing.T) {
 			Connection: ConnectionNotConnected,
 		},
 		{
-			Name:       "published",
-			Backend:    BackendSnap,
-			State:      StateEnabled,
-			Connection: ConnectionConnected,
-			BaseURL:    "http://localhost:8080/v1",
+			Name:             "published",
+			SnapInstanceName: "published",
+			Backend:          BackendSnap,
+			State:            StateEnabled,
+			Connection:       ConnectionConnected,
+			BaseURL:          "http://localhost:8080/v1",
 		},
 	}
 	if len(result) != len(want) {
@@ -324,7 +379,7 @@ func TestListMergesCatalogAndConnectedProviders(t *testing.T) {
 func TestListFailsWhenSnapStatusCannotBeRead(t *testing.T) {
 	catalog := snapcatalog.WriteFakeCatalog(t, `[]`)
 	root := t.TempDir()
-	writeProviderEnv(t, root, "custom-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_NAME=custom\n")
+	writeProviderEnv(t, root, "custom-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_INSTANCE_NAME=custom\n")
 	client := &snapd.Client{Socket: filepath.Join(t.TempDir(), "missing.socket")}
 
 	_, err := newService(catalog, client, root, nil).ListInstalled(context.Background())
@@ -335,7 +390,7 @@ func TestListFailsWhenSnapStatusCannotBeRead(t *testing.T) {
 
 func TestListFailsWhenCatalogFails(t *testing.T) {
 	root := t.TempDir()
-	writeProviderEnv(t, root, "custom-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_NAME=custom\n")
+	writeProviderEnv(t, root, "custom-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_INSTANCE_NAME=custom\n")
 	client, _ := snapd.NewFakeServer(t, map[string]string{"custom": snapd.SnapStatusActive})
 
 	_, err := newService(snapcatalog.WriteFakeCatalog(t, "not json"), client, root, nil).List(context.Background())
@@ -361,13 +416,17 @@ func TestListFailsWhenConnectedSourceFails(t *testing.T) {
 func TestListSyncsConnectedProvidersIntoStorage(t *testing.T) {
 	catalog := snapcatalog.WriteFakeCatalog(t, `[]`)
 	root := t.TempDir()
-	writeProviderEnv(t, root, "a-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_NAME=a\n")
-	writeProviderEnv(t, root, "b-mount", "OPENAI_BASE_URL=http://localhost:8081/v1\nSNAP_NAME=b\n")
+	writeProviderEnv(t, root, "a-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_INSTANCE_NAME=a\n")
+	writeProviderEnv(t, root, "b-mount", "OPENAI_BASE_URL=http://localhost:8081/v1\nSNAP_INSTANCE_NAME=b\n")
 	client, _ := snapd.NewFakeServer(t, map[string]string{
 		"a": snapd.SnapStatusActive,
 		"b": snapd.SnapStatusActive,
 	})
-	want := map[string]storage.Provider{"a": {Enabled: false}, "b": {Enabled: true}}
+	instanceA, instanceB := "a", "b"
+	want := map[string]storage.Provider{
+		"a": {Enabled: false, SnapInstanceName: &instanceA},
+		"b": {Enabled: true, SnapInstanceName: &instanceB},
+	}
 	storage := storage.NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 	if _, err := storage.DisableProvider("a"); err != nil {
 		t.Fatal(err)
@@ -396,10 +455,68 @@ func TestListSyncsConnectedProvidersIntoStorage(t *testing.T) {
 	}
 }
 
+func TestListSyncKeepsStoredProviderNameForSnapInstance(t *testing.T) {
+	catalog := snapcatalog.WriteFakeCatalog(t, `[]`)
+	root := t.TempDir()
+	writeProviderEnv(t, root, "mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_INSTANCE_NAME=qwen3-8\n")
+	client, _ := snapd.NewFakeServer(t, map[string]string{"qwen3-8": snapd.SnapStatusActive})
+	instanceName := "qwen3-8"
+	store := storage.NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
+	if err := store.UpsertProviders([]storage.PartialProvider{{Name: "qwen3.8", SnapInstanceName: &instanceName}}); err != nil {
+		t.Fatal(err)
+	}
+
+	service := NewService(catalog, client, root, store)
+	service.EnableStorageSync()
+	result, err := service.List(context.Background())
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+
+	if len(result) != 1 || result[0].Name != "qwen3.8" || result[0].SnapInstanceName != "qwen3-8" {
+		t.Fatalf("got %+v, want one provider named qwen3.8 for snap instance qwen3-8", result)
+	}
+	persisted, err := store.GetProviders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]storage.Provider{"qwen3.8": {Enabled: true, SnapInstanceName: &instanceName}}
+	if !reflect.DeepEqual(persisted, want) {
+		t.Fatalf("storage providers %+v, want %+v", persisted, want)
+	}
+}
+
+func TestListSyncFillsSnapInstanceNameOfLegacyStorageEntries(t *testing.T) {
+	catalog := snapcatalog.WriteFakeCatalog(t, `[]`)
+	root := t.TempDir()
+	writeProviderEnv(t, root, "mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_INSTANCE_NAME=gemma4\n")
+	client, _ := snapd.NewFakeServer(t, map[string]string{"gemma4": snapd.SnapStatusActive})
+	store := storage.NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
+	if _, err := store.DisableProvider("gemma4"); err != nil {
+		t.Fatal(err)
+	}
+
+	service := NewService(catalog, client, root, store)
+	service.EnableStorageSync()
+	if _, err := service.List(context.Background()); err != nil {
+		t.Fatalf("List: %v", err)
+	}
+
+	persisted, err := store.GetProviders()
+	if err != nil {
+		t.Fatal(err)
+	}
+	instanceName := "gemma4"
+	want := map[string]storage.Provider{"gemma4": {Enabled: false, SnapInstanceName: &instanceName}}
+	if !reflect.DeepEqual(persisted, want) {
+		t.Fatalf("storage providers %+v, want %+v", persisted, want)
+	}
+}
+
 func TestListReadsStorageOnEveryCall(t *testing.T) {
 	catalog := snapcatalog.WriteFakeCatalog(t, `[]`)
 	root := t.TempDir()
-	writeProviderEnv(t, root, "a-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_NAME=a\n")
+	writeProviderEnv(t, root, "a-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_INSTANCE_NAME=a\n")
 	client, _ := snapd.NewFakeServer(t, map[string]string{"a": snapd.SnapStatusActive})
 	storage := storage.NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 	service := newService(catalog, client, root, storage)
@@ -444,7 +561,7 @@ func TestListKeepsDisabledProvidersInstalled(t *testing.T) {
 func TestListWithoutStorageSyncDoesNotWriteStorage(t *testing.T) {
 	catalog := snapcatalog.WriteFakeCatalog(t, `[]`)
 	root := t.TempDir()
-	writeProviderEnv(t, root, "a-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_NAME=a\n")
+	writeProviderEnv(t, root, "a-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_INSTANCE_NAME=a\n")
 	client, _ := snapd.NewFakeServer(t, map[string]string{"a": snapd.SnapStatusActive})
 	storagePath := filepath.Join(t.TempDir(), "storage.json")
 	storage := storage.NewWithPath(storagePath)
