@@ -235,7 +235,7 @@ func TestFilePath(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv(filePathEnvVar, tt.path)
-			if got := filePath(); got != tt.want {
+			if got := getStorageFilePath(); got != tt.want {
 				t.Fatalf("filePath() = %q, want %q", got, tt.want)
 			}
 		})

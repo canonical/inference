@@ -19,20 +19,11 @@ type fileStorage struct {
 	path string
 }
 
-// New returns a Storage backed by the default file path.
-func New() Storage {
-	return NewWithPath(filePath())
-}
-
-func NewWithPath(path string) Storage {
-	return newFileStorage(path)
-}
-
 func newFileStorage(path string) *fileStorage {
 	return &fileStorage{path: path}
 }
 
-func filePath() string {
+func getStorageFilePath() string {
 	customFilePath := os.Getenv(filePathEnvVar)
 	if customFilePath != "" {
 		return os.ExpandEnv(customFilePath)

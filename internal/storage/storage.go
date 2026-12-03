@@ -14,3 +14,12 @@ type Storage interface {
 	DisableProvider(name string) (changed bool, err error)
 	RemoveProvider(name string) error
 }
+
+// New returns a Storage backed by the default file path.
+func New() Storage {
+	return newFileStorage(getStorageFilePath())
+}
+
+func NewWithPath(path string) Storage {
+	return newFileStorage(path)
+}
