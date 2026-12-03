@@ -352,10 +352,11 @@ func TestListMergesCatalogAndConnectedProviders(t *testing.T) {
 			BaseURL:          "http://localhost:8081/v1",
 		},
 		{
-			Name:       "disconnected",
-			Backend:    BackendSnap,
-			State:      StateNotInstalled,
-			Connection: ConnectionNotConnected,
+			Name:             "disconnected",
+			SnapInstanceName: "disconnected",
+			Backend:          BackendSnap,
+			State:            StateNotInstalled,
+			Connection:       ConnectionNotConnected,
 		},
 		{
 			Name:             "published",

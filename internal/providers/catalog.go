@@ -18,11 +18,12 @@ func CatalogSnapProviders(catalog *snapcatalog.Reader) ([]Provider, error) {
 	result := make([]Provider, len(entries))
 	for i, entry := range entries {
 		result[i] = Provider{
-			Name:       entry.SnapName,
-			Backend:    BackendSnap,
-			State:      StateUnknown,
-			Connection: ConnectionNotConnected,
-			Engines:    enginesFromCatalog(entry.Engines),
+			Name:             entry.SnapName,
+			SnapInstanceName: entry.SnapName,
+			Backend:          BackendSnap,
+			State:            StateUnknown,
+			Connection:       ConnectionNotConnected,
+			Engines:          enginesFromCatalog(entry.Engines),
 		}
 	}
 	return result, nil

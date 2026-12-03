@@ -210,21 +210,9 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 			return nil, fmt.Errorf("reading provider storage: %w", err)
 		}
 	}
-	// Union catalog and connected inference snap providers
 	merged := make(map[ProviderIdentity]Provider)
-	for _, provider := range catalogProviders {
+	for _, provider := range mergeSnapProviders(catalogProviders, connectedProviders, storedProviders) {
 		merged[provider.Identity()] = provider
-	}
-	for _, provider := range connectedProviders {
-		key := provider.Identity()
-		if existing, ok := merged[key]; ok {
-			existing.SnapInstanceName = provider.SnapInstanceName
-			existing.Connection = provider.Connection
-			existing.BaseURL = provider.BaseURL
-			merged[key] = existing
-			continue
-		}
-		merged[key] = provider
 	}
 	for _, provider := range configuredProviders {
 		merged[provider.Identity()] = provider
@@ -237,7 +225,7 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 			continue
 		}
 		if provider.Backend == BackendSnap {
-			state, err := snapProviderLifecycleState(ctx, s.snapdClient, provider.Name)
+			state, err := snapProviderLifecycleState(ctx, s.snapdClient, provider.SnapInstanceName)
 			if err != nil {
 				return nil, err
 			}

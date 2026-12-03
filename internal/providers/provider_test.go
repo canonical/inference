@@ -51,9 +51,9 @@ func TestList(t *testing.T) {
 			t.Fatalf("List: %v", err)
 		}
 		want := []Provider{
-			{Name: "gemma4", Backend: BackendSnap, State: StateEnabled, Connection: ConnectionNotConnected},
-			{Name: "qwen3", Backend: BackendSnap, State: StateDisabled, Connection: ConnectionNotConnected},
-			{Name: "smollm2", Backend: BackendSnap, State: StateNotInstalled, Connection: ConnectionNotConnected},
+			{Name: "gemma4", SnapInstanceName: "gemma4", Backend: BackendSnap, State: StateEnabled, Connection: ConnectionNotConnected},
+			{Name: "qwen3", SnapInstanceName: "qwen3", Backend: BackendSnap, State: StateDisabled, Connection: ConnectionNotConnected},
+			{Name: "smollm2", SnapInstanceName: "smollm2", Backend: BackendSnap, State: StateNotInstalled, Connection: ConnectionNotConnected},
 		}
 		if len(got) != len(want) {
 			t.Fatalf("got %d providers, want %d: %+v", len(got), len(want), got)
@@ -71,7 +71,7 @@ func TestList(t *testing.T) {
 			t.Fatalf("List: %v", err)
 		}
 		want := []Provider{
-			{Name: "gemma4", Backend: BackendSnap, State: StateEnabled, Connection: ConnectionNotConnected},
+			{Name: "gemma4", SnapInstanceName: "gemma4", Backend: BackendSnap, State: StateEnabled, Connection: ConnectionNotConnected},
 		}
 		if len(got) != len(want) {
 			t.Fatalf("got %d providers, want %d: %+v", len(got), len(want), got)
@@ -95,10 +95,11 @@ func TestList(t *testing.T) {
 		}
 
 		want := Provider{
-			Name:       "gemma4",
-			Backend:    BackendSnap,
-			State:      StateEnabled,
-			Connection: ConnectionNotConnected,
+			Name:             "gemma4",
+			SnapInstanceName: "gemma4",
+			Backend:          BackendSnap,
+			State:            StateEnabled,
+			Connection:       ConnectionNotConnected,
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("provider: got %+v, want %+v", got, want)
@@ -126,7 +127,7 @@ func TestFind(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Find: %v", err)
 		}
-		want := Provider{Name: "gemma4", Backend: BackendSnap, State: StateEnabled, Connection: ConnectionNotConnected}
+		want := Provider{Name: "gemma4", SnapInstanceName: "gemma4", Backend: BackendSnap, State: StateEnabled, Connection: ConnectionNotConnected}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("got %+v, want %+v", got, want)
 		}
