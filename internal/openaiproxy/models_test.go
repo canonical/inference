@@ -357,7 +357,7 @@ func TestProxyFollowsProviderEnabledSettingOnRefresh(t *testing.T) {
 	client, _ := snapd.NewFakeServer(t, map[string]string{"gemma4": snapd.SnapStatusActive})
 	storage := storage.NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 	service := providers.NewService(snapcatalog.WriteFakeCatalog(t, `[]`), client, root, storage)
-	handler := NewModelsHandler(service, upstream.Client(), discardLogger())
+	handler := NewProxyHandler(service, upstream.Client(), discardLogger(), defaultOrigins)
 
 	listModels := func() []string {
 		response := httptest.NewRecorder()
