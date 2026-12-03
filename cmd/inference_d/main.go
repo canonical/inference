@@ -86,6 +86,7 @@ func main() {
 			os.Exit(1)
 		}
 		handler.RequireToken(apitoken.Static(token))
+		logger.Info("API authentication is enabled", "token file", tokenPath)
 	} else {
 		logger.Warn("API authentication is disabled", "environment", httpAuthEnvVar)
 	}
