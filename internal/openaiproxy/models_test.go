@@ -20,7 +20,7 @@ import (
 
 func TestModelsHandlerServesDefaultResponse(t *testing.T) {
 	lister := &fakeProviders{}
-	handler := NewModelsHandler(lister, nil, discardLogger())
+	handler := NewModelsHandler(lister, nil, discardLogger(), defaultOrigins)
 
 	for _, path := range []string{"/", "/v1", "/v1/"} {
 		t.Run(path, func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestModelsHandlerRefreshesAndAggregatesProviders(t *testing.T) {
 	root := t.TempDir()
 	writeProvider(t, root, "z-provider", "zeta", first.URL+"/v1")
 	writeProvider(t, root, "a-provider", "alpha", second.URL+"/v1/")
-	handler := NewModelsHandler(connectedProviders{root: root}, first.Client(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler := NewModelsHandler(connectedProviders{root: root}, first.Client(), slog.New(slog.NewTextHandler(io.Discard, nil)), defaultOrigins)
 
 	for request := int64(1); request <= 2; request++ {
 		response := httptest.NewRecorder()
@@ -112,7 +112,7 @@ func TestModelsHandlerRetrievesModelFromSnapshot(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/v1"}}}, upstream.Client(), discardLogger())
+	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/v1"}}}, upstream.Client(), discardLogger(), defaultOrigins)
 	if err := handler.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestModelsHandlerRejectsUnavailableUnqualifiedAndUnknownModelRetrieval(t *t
 	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{
 		{Name: "first", BaseURL: first.URL + "/v1"},
 		{Name: "second", BaseURL: second.URL + "/v1"},
-	}}, first.Client(), discardLogger())
+	}}, first.Client(), discardLogger(), nil)
 
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/models/anything", nil))
@@ -197,7 +197,7 @@ func TestModelsHandlerSkipsUnavailableProvider(t *testing.T) {
 	writeProvider(t, root, "healthy", "healthy", healthy.URL+"/v1")
 	writeProvider(t, root, "broken", "broken", "http://127.0.0.1:1/v1")
 	var logs bytes.Buffer
-	handler := NewModelsHandler(connectedProviders{root: root}, healthy.Client(), slog.New(slog.NewTextHandler(&logs, nil)))
+	handler := NewModelsHandler(connectedProviders{root: root}, healthy.Client(), slog.New(slog.NewTextHandler(&logs, nil)), defaultOrigins)
 
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/models", nil))
@@ -224,7 +224,7 @@ func TestModelsHandlerSkipsProviderWithoutBaseURL(t *testing.T) {
 		{Name: "catalog-only"},
 		{Name: "healthy", BaseURL: healthy.URL + "/v1"},
 	}}
-	handler := NewModelsHandler(lister, healthy.Client(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler := NewModelsHandler(lister, healthy.Client(), slog.New(slog.NewTextHandler(io.Discard, nil)), defaultOrigins)
 
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/models", nil))
@@ -237,7 +237,7 @@ func TestModelsHandlerRejectsDuplicateProviderNames(t *testing.T) {
 	handler := NewModelsHandler(&fakeProviders{list: []providers.Provider{
 		{Name: "duplicate", BaseURL: "http://first.example/v1"},
 		{Name: "duplicate", BaseURL: "http://second.example/v1"},
-	}}, http.DefaultClient, discardLogger())
+	}}, http.DefaultClient, discardLogger(), nil)
 
 	err := handler.Refresh(context.Background())
 	if err == nil || !strings.Contains(err.Error(), `duplicate provider name "duplicate"`) {
@@ -252,7 +252,7 @@ func TestModelsHandlerRefreshesProviderFiles(t *testing.T) {
 	defer upstream.Close()
 
 	root := t.TempDir()
-	handler := NewModelsHandler(connectedProviders{root: root}, upstream.Client(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler := NewModelsHandler(connectedProviders{root: root}, upstream.Client(), slog.New(slog.NewTextHandler(io.Discard, nil)), defaultOrigins)
 
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/models", nil))
@@ -269,7 +269,7 @@ func TestModelsHandlerRefreshesProviderFiles(t *testing.T) {
 }
 
 func TestModelsHandlerReturnsEmptyListWithoutAvailableProviders(t *testing.T) {
-	handler := NewModelsHandler(connectedProviders{root: t.TempDir()}, http.DefaultClient, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler := NewModelsHandler(connectedProviders{root: t.TempDir()}, http.DefaultClient, slog.New(slog.NewTextHandler(io.Discard, nil)), defaultOrigins)
 
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/models", nil))
@@ -299,7 +299,7 @@ func TestModelsHandlerPreservesSnapshotWhenRefreshFails(t *testing.T) {
 	defer upstream.Close()
 
 	lister := &fakeProviders{list: []providers.Provider{{Name: "provider", BaseURL: upstream.URL + "/v1"}}}
-	handler := NewModelsHandler(lister, upstream.Client(), discardLogger())
+	handler := NewModelsHandler(lister, upstream.Client(), discardLogger(), defaultOrigins)
 	if err := handler.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestModelsHandlerPreservesSnapshotWhenRefreshFails(t *testing.T) {
 }
 
 func TestModelsHandlerRejectsOtherMethodsAndPaths(t *testing.T) {
-	handler := NewModelsHandler(connectedProviders{root: t.TempDir()}, http.DefaultClient, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler := NewModelsHandler(connectedProviders{root: t.TempDir()}, http.DefaultClient, slog.New(slog.NewTextHandler(io.Discard, nil)), defaultOrigins)
 
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/models", nil))
@@ -332,41 +332,6 @@ func TestModelsHandlerRejectsOtherMethodsAndPaths(t *testing.T) {
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/health", nil))
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("unknown path returned status %d", response.Code)
-	}
-}
-
-func TestModelsHandlerCORSPreflight(t *testing.T) {
-	handler := NewModelsHandler(connectedProviders{root: t.TempDir()}, http.DefaultClient, discardLogger())
-	request := httptest.NewRequest(http.MethodOptions, "/v1/chat/completions", nil)
-	request.Header.Set("Origin", "https://client.example")
-	request.Header.Set("Access-Control-Request-Method", http.MethodPost)
-	request.Header.Set("Access-Control-Request-Headers", "Authorization, Content-Type")
-	response := httptest.NewRecorder()
-
-	handler.ServeHTTP(response, request)
-
-	if response.Code != http.StatusNoContent {
-		t.Fatalf("preflight returned status %d body %s", response.Code, response.Body.String())
-	}
-	assertPermissiveCORS(t, response.Header())
-}
-
-func assertPermissiveCORS(t *testing.T, header http.Header) {
-	t.Helper()
-	for _, name := range []string{
-		"Access-Control-Allow-Origin",
-		"Access-Control-Allow-Methods",
-		"Access-Control-Expose-Headers",
-	} {
-		if got := header.Values(name); len(got) != 1 || got[0] != "*" {
-			t.Errorf("%s = %q, want one * value", name, got)
-		}
-	}
-	if got := header.Values("Access-Control-Allow-Headers"); len(got) != 1 || got[0] != "*, Authorization" {
-		t.Errorf("Access-Control-Allow-Headers = %q, want one \"*, Authorization\" value", got)
-	}
-	if got := header.Get("Access-Control-Allow-Credentials"); got != "" {
-		t.Errorf("Access-Control-Allow-Credentials = %q, want empty", got)
 	}
 }
 

@@ -78,6 +78,28 @@ intel-onemkl   ✓           ✓           ✓           ✓
 nvidia-gpu     ✓           ✓           ✓           ✓          
 ```
 
+### Configure browser access
+
+Browsers may only use the proxy from origins listed in `http.cors-allowed-origins`. There is no built-in fallback, so an empty list allows no browser origins. By default, the list contains the localhost origins.
+
+> [!WARNING]
+> Allowing other websites to use the proxy is a security risk: if the proxy has credentials configured for upstream inference providers, a malicious website could make requests that consume your tokens and incur charges. Only add origins you trust.
+
+The setting is a comma-separated list of origins or patterns. An entry without a scheme (for example `chat.example.com`) matches that host on any scheme and port.
+
+The `*` wildcard matches one or more characters, but never `/` or `@`. Unlike a typical glob, it cannot match an empty string.
+
+To allow additional origins, include the defaults as well:
+
+```console
+sudo snap set inference http.cors-allowed-origins="localhost,*.localhost,127.0.0.1,[::1],https://chat.example.com,https://*.apps.example.com"
+```
+
+To restore the default:
+
+```console
+sudo snap set inference http.cors-allowed-origins="localhost,*.localhost,127.0.0.1,[::1]"
+```
 
 ## Local development
 
