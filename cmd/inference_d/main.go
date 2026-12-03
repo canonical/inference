@@ -29,6 +29,7 @@ const (
 	httpPortEnvVar            = "HTTP_PORT"
 	logLevelEnvVar            = "LOG_LEVEL"
 	enableTimestampsEnvVar    = "LOG_TIMESTAMPS"
+	httpCORSOriginsEnvVar     = "HTTP_CORS_ALLOWED_ORIGINS"
 	defaultHost               = "127.0.0.1"
 	defaultPort               = 8400
 	catalogRefreshInterval    = 12 * time.Hour
@@ -71,8 +72,9 @@ func main() {
 	providerService := providers.NewService(catalog, snapdClient, providerRoot, storage.New())
 	providerService.EnableStorageSync()
 
-	handler := openaiproxy.NewModelsHandler(providerService, newUpstreamClient(), logger)
-	if err := handler.Refresh(ctx); err != nil {
+	logger.Info("allowed request origins", "origins", options.corsOrigins)
+	handler := openaiproxy.NewProxyHandler(providerService, newUpstreamClient(), logger, options.corsOrigins)
+	if err := handler.RefreshRouting(ctx); err != nil {
 		logger.Warn("initializing provider models", "error", err)
 	}
 
@@ -237,6 +239,7 @@ type serverOptions struct {
 	port          int
 	logLevel      slog.Level
 	logTimestamps bool
+	corsOrigins   []string
 }
 
 func serverOptionsFromEnvironment() (serverOptions, error) {
@@ -269,6 +272,7 @@ func serverOptionsFromEnvironment() (serverOptions, error) {
 		port:          port,
 		logLevel:      level,
 		logTimestamps: timestamps,
+		corsOrigins:   openaiproxy.ParseAllowedOrigins(os.Getenv(httpCORSOriginsEnvVar)),
 	}, nil
 }
 
