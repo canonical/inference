@@ -6,6 +6,17 @@ import (
 	"github.com/canonical/inference/internal/storage"
 )
 
+// mergeSnapProviders returns one provider per snap, combining three sources:
+//   - stored providers with a snap instance name: they set the provider name
+//     the user picked at install time;
+//   - connected providers: they override stored ones for the same snap
+//     instance and add the connection state and base URL;
+//   - catalog entries: they are matched by snap name, derived from the
+//     instance name, and supply the engines.
+//
+// A catalog entry is listed as an available, not yet installed provider only
+// when no instance of its snap exists and no installed provider already uses
+// its name.
 func mergeSnapProviders(catalog, connected []Provider, stored map[string]storage.Provider) []Provider {
 	catalogBySnapName := make(map[string]Provider, len(catalog))
 	for _, provider := range catalog {
