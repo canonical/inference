@@ -89,7 +89,7 @@ sudo snap set inference http.auth=true
 The key is generated automatically on first start and stored in the root-only file `/var/snap/inference/common/api-token`.
 Read it with `sudo cat /var/snap/inference/common/api-token`.
 To use your own key or rotate it, edit or delete that file.
-Changes apply immediately, and a deleted file is regenerated on the next daemon start.
+After editing or deleting the file, run `sudo snap restart inference` to load the updated key or generate a replacement.
 Use it in the "API key" field of OpenAI-compatible clients such as Open WebUI, VS Code and JetBrains IDEs.
 
 To disable authentication again:
