@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/canonical/inference/internal/apitoken"
 	"github.com/canonical/inference/internal/openaiproxy"
 	"github.com/canonical/inference/internal/providers"
 	"github.com/canonical/inference/internal/snapcatalog"
@@ -29,6 +30,7 @@ const (
 	logLevelEnvVar            = "LOG_LEVEL"
 	enableTimestampsEnvVar    = "LOG_TIMESTAMPS"
 	httpCORSOriginsEnvVar     = "HTTP_CORS_ALLOWED_ORIGINS"
+	httpAuthEnvVar            = "HTTP_AUTH"
 	defaultHost               = "127.0.0.1"
 	defaultPort               = 8400
 	catalogRefreshInterval    = 12 * time.Hour
@@ -72,6 +74,22 @@ func main() {
 
 	logger.Info("allowed request origins", "origins", options.corsOrigins)
 	handler := openaiproxy.NewProxyHandler(providerService, newUpstreamClient(), logger, options.corsOrigins)
+	if options.authRequired {
+		tokenPath := apitoken.DefaultPath()
+		if tokenPath == "" {
+			logger.Error("API token file is not configured", "environment", apitoken.PathEnvVar)
+			os.Exit(1)
+		}
+		token, err := apitoken.Ensure(tokenPath)
+		if err != nil {
+			logger.Error("preparing API token", "error", err)
+			os.Exit(1)
+		}
+		handler.RequireToken(apitoken.Static(token))
+		logger.Info("API authentication is enabled", "token file", tokenPath)
+	} else {
+		logger.Warn("API authentication is disabled", "environment", httpAuthEnvVar)
+	}
 	if err := handler.RefreshRouting(ctx); err != nil {
 		logger.Warn("initializing provider models", "error", err)
 	}
@@ -238,6 +256,7 @@ type serverOptions struct {
 	logLevel      slog.Level
 	logTimestamps bool
 	corsOrigins   []string
+	authRequired  bool
 }
 
 func serverOptionsFromEnvironment() (serverOptions, error) {
@@ -265,12 +284,22 @@ func serverOptionsFromEnvironment() (serverOptions, error) {
 
 	timestamps := os.Getenv(enableTimestampsEnvVar) == "true"
 
+	authRequired := false
+	switch os.Getenv(httpAuthEnvVar) {
+	case "", "false":
+	case "true":
+		authRequired = true
+	default:
+		return serverOptions{}, fmt.Errorf("%s must be true or false", httpAuthEnvVar)
+	}
+
 	return serverOptions{
 		host:          host,
 		port:          port,
 		logLevel:      level,
 		logTimestamps: timestamps,
 		corsOrigins:   openaiproxy.ParseAllowedOrigins(os.Getenv(httpCORSOriginsEnvVar)),
+		authRequired:  authRequired,
 	}, nil
 }
 

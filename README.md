@@ -78,6 +78,26 @@ intel-onemkl   ✓           ✓           ✓           ✓
 nvidia-gpu     ✓           ✓           ✓           ✓          
 ```
 
+### API authentication
+
+By default, the proxy accepts unauthenticated connections. To require an API key, sent by clients as `Authorization: Bearer <key>`:
+
+```console
+sudo snap set inference http.auth=true
+```
+
+The key is generated automatically on first start and stored in the root-only file `/var/snap/inference/common/api-token`.
+Read it with `sudo cat /var/snap/inference/common/api-token`.
+To use your own key or rotate it, edit or delete that file.
+After editing or deleting the file, run `sudo snap restart inference` to load the updated key or generate a replacement.
+Use it in the "API key" field of OpenAI-compatible clients.
+
+To disable authentication:
+
+```console
+sudo snap set inference http.auth=false
+```
+
 ### Configure browser access
 
 Browsers may only use the proxy from origins listed in `http.cors-allowed-origins`. There is no built-in fallback, so an empty list allows no browser origins. By default, the list contains the localhost origins.

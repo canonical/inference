@@ -82,6 +82,7 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 		want             serverOptions
 		wantErr          bool
 		corsOrigins      string
+		auth             string
 	}{
 		{
 			name: "defaults",
@@ -122,6 +123,9 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 		},
 		{name: "CORS origins empty", corsOrigins: " , ", want: serverOptions{host: defaultHost, port: defaultPort}},
 		{name: "CORS origins", corsOrigins: "https://a.example, *.b.example ,", want: serverOptions{host: defaultHost, port: defaultPort, corsOrigins: []string{"https://a.example", "*.b.example"}}},
+		{name: "auth disabled", auth: "false", want: serverOptions{host: defaultHost, port: defaultPort}},
+		{name: "auth enabled", auth: "true", want: serverOptions{host: defaultHost, port: defaultPort, authRequired: true}},
+		{name: "invalid auth option", auth: "1", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -130,6 +134,7 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 			t.Setenv(logLevelEnvVar, tt.logLevel)
 			t.Setenv(enableTimestampsEnvVar, tt.enableTimestamps)
 			t.Setenv(httpCORSOriginsEnvVar, tt.corsOrigins)
+			t.Setenv(httpAuthEnvVar, tt.auth)
 			got, err := serverOptionsFromEnvironment()
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("serverOptionsFromEnvironment() error = %v, wantErr %v", err, tt.wantErr)
