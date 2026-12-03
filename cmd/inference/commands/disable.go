@@ -19,7 +19,7 @@ func Disable(ctx *common.Context) *cobra.Command {
 	return &cobra.Command{
 		Use:               "disable <provider>",
 		Short:             "Disable a provider",
-		Long:              "Disable a provider when you want to temporarily exclude it from the Inference Manager.",
+		Long:              "Disable a provider to temporarily hide it and exclude it from inference.",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: common.CompleteSnapNames,
 		SilenceUsage:      true,
