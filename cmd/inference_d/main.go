@@ -283,11 +283,11 @@ func serverOptionsFromEnvironment() (serverOptions, error) {
 
 	timestamps := os.Getenv(enableTimestampsEnvVar) == "true"
 
-	authRequired := true
+	authRequired := false
 	switch os.Getenv(httpAuthEnvVar) {
-	case "", "true":
-	case "false":
-		authRequired = false
+	case "", "false":
+	case "true":
+		authRequired = true
 	default:
 		return serverOptions{}, fmt.Errorf("%s must be true or false", httpAuthEnvVar)
 	}

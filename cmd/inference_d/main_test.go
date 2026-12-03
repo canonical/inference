@@ -86,7 +86,7 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 	}{
 		{
 			name: "defaults",
-			want: serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: false, authRequired: true},
+			want: serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: false},
 		},
 		{
 			name:             "configured",
@@ -94,7 +94,7 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 			port:             "9000",
 			logLevel:         "DEBUG",
 			enableTimestamps: "true",
-			want:             serverOptions{host: "0.0.0.0", port: 9000, logLevel: slog.LevelDebug, logTimestamps: true, authRequired: true},
+			want:             serverOptions{host: "0.0.0.0", port: 9000, logLevel: slog.LevelDebug, logTimestamps: true},
 		},
 		{
 			name:    "invalid port",
@@ -109,20 +109,20 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 		{
 			name:     "log level warn",
 			logLevel: "WARN",
-			want:     serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelWarn, logTimestamps: false, authRequired: true},
+			want:     serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelWarn, logTimestamps: false},
 		},
 		{
 			name:             "timestamps enabled",
 			enableTimestamps: "true",
-			want:             serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: true, authRequired: true},
+			want:             serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: true},
 		},
 		{
 			name:             "timestamps disabled",
 			enableTimestamps: "false",
-			want:             serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: false, authRequired: true},
+			want:             serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: false},
 		},
-		{name: "CORS origins empty", corsOrigins: " , ", want: serverOptions{host: defaultHost, port: defaultPort, authRequired: true}},
-		{name: "CORS origins", corsOrigins: "https://a.example, *.b.example ,", want: serverOptions{host: defaultHost, port: defaultPort, corsOrigins: []string{"https://a.example", "*.b.example"}, authRequired: true}},
+		{name: "CORS origins empty", corsOrigins: " , ", want: serverOptions{host: defaultHost, port: defaultPort}},
+		{name: "CORS origins", corsOrigins: "https://a.example, *.b.example ,", want: serverOptions{host: defaultHost, port: defaultPort, corsOrigins: []string{"https://a.example", "*.b.example"}}},
 		{name: "auth disabled", auth: "false", want: serverOptions{host: defaultHost, port: defaultPort}},
 		{name: "auth enabled", auth: "true", want: serverOptions{host: defaultHost, port: defaultPort, authRequired: true}},
 		{name: "invalid auth option", auth: "1", wantErr: true},
