@@ -31,7 +31,6 @@ func execute(cmd *cobra.Command, args ...string) error {
 func TestProviders_TableExactOutput(t *testing.T) {
 	list := []providers.Provider{
 		{Name: "gemma4", Backend: providers.BackendSnap, State: providers.StateEnabled},
-		{Name: "qwen3", Backend: providers.BackendSnap, State: providers.StateDisabled},
 	}
 	cmd := &providersCommand{}
 	got, err := cmd.outputTable(list)
@@ -40,8 +39,7 @@ func TestProviders_TableExactOutput(t *testing.T) {
 	}
 
 	want := "PROVIDER  BACKEND  ENABLED\n" +
-		"gemma4    snap     yes\n" +
-		"qwen3     snap     no\n"
+		"gemma4    snap     yes\n"
 	if got != want {
 		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -132,7 +130,7 @@ func TestProviders_OnlyInstalledProviders(t *testing.T) {
 			if err := execute(Providers(ctx), "--format="+format); err != nil {
 				t.Fatalf("Providers: %v", err)
 			}
-			for _, name := range []string{"gemma4", "qwen3"} {
+			for _, name := range []string{"gemma4"} {
 				if !bytes.Contains(stdout.Bytes(), []byte(name)) {
 					t.Fatalf("expected installed provider %q in output, got:\n%s", name, stdout.String())
 				}

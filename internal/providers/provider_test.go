@@ -72,7 +72,6 @@ func TestList(t *testing.T) {
 		}
 		want := []Provider{
 			{Name: "gemma4", Backend: BackendSnap, State: StateEnabled, Connection: ConnectionNotConnected},
-			{Name: "qwen3", Backend: BackendSnap, State: StateDisabled, Connection: ConnectionNotConnected},
 		}
 		if len(got) != len(want) {
 			t.Fatalf("got %d providers, want %d: %+v", len(got), len(want), got)

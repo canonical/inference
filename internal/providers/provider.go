@@ -228,6 +228,12 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 			if err != nil {
 				return nil, err
 			}
+
+			// Hide disabled snaps
+			if options.InstalledOnly && state == StateDisabled {
+				continue
+			}
+
 			provider.State = state
 		}
 		if storedProvider, ok := storedProviders[provider.Name]; ok && !storedProvider.Enabled &&
