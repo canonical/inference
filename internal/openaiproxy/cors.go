@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-func (h *ModelsHandler) handleCORS(w http.ResponseWriter, r *http.Request, logger *slog.Logger) bool {
+func (h *ProxyHandler) handleCORS(w http.ResponseWriter, r *http.Request, logger *slog.Logger) bool {
 	removeCORSHeaders(w.Header())
 	// Prevent caches from reusing responses across different browser access policies.
 	w.Header().Add("Vary", "Origin, Sec-Fetch-Site")
@@ -81,7 +81,7 @@ func compileOriginPatterns(patterns []string) []*regexp.Regexp {
 	return compiled
 }
 
-func (h *ModelsHandler) originAllowed(origin string) bool {
+func (h *ProxyHandler) originAllowed(origin string) bool {
 	origin = strings.ToLower(origin)
 	for _, pattern := range h.allowedOrigins {
 		if pattern.MatchString(origin) {
