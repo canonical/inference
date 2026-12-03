@@ -20,6 +20,7 @@ import (
 	"github.com/canonical/inference/internal/providers"
 	"github.com/canonical/inference/internal/snapcatalog"
 	"github.com/canonical/inference/internal/snapd"
+	"github.com/canonical/inference/internal/storage"
 )
 
 const (
@@ -68,7 +69,8 @@ func main() {
 	go refreshCatalogPeriodically(ctx, catalogRefreshInterval, logger)
 
 	snapdClient := snapd.NewClient()
-	providerService := providers.NewService(catalog, snapdClient, providerRoot)
+	providerService := providers.NewService(catalog, snapdClient, providerRoot, storage.New())
+	providerService.EnableStorageSync()
 
 	logger.Info("allowed request origins", "origins", options.corsOrigins)
 	handler := openaiproxy.NewProxyHandler(providerService, newUpstreamClient(), logger, options.corsOrigins)

@@ -185,6 +185,10 @@ func (c *Client) Install(ctx context.Context, name string) (changeID string, err
 	return c.snapAction(ctx, name, "install")
 }
 
+func (c *Client) Enable(ctx context.Context, name string) (changeID string, err error) {
+	return c.snapAction(ctx, name, "enable")
+}
+
 func (c *Client) Remove(ctx context.Context, name string) (changeID string, err error) {
 	return c.snapAction(ctx, name, "remove")
 }

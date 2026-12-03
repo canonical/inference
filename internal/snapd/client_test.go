@@ -395,6 +395,33 @@ func TestConnect_RequestsProviderConnection(t *testing.T) {
 	}
 }
 
+func TestEnable_AsyncResponseReturnsChangeID(t *testing.T) {
+	socket := newUnixServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v2/snaps/gemma4" {
+			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		var request struct {
+			Action string `json:"action"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Fatalf("decoding request: %v", err)
+		}
+		if request.Action != "enable" {
+			t.Fatalf("got action %q, want enable", request.Action)
+		}
+		writeAsyncAccepted(w, "44")
+	})
+
+	client := &Client{Socket: socket}
+	changeID, err := client.Enable(context.Background(), "gemma4")
+	if err != nil {
+		t.Fatalf("Enable: %v", err)
+	}
+	if changeID != "44" {
+		t.Fatalf("got change id %q, want %q", changeID, "44")
+	}
+}
+
 func TestConnect_InterfacesUnchanged(t *testing.T) {
 	socket := newUnixServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
