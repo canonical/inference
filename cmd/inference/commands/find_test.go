@@ -379,7 +379,11 @@ func Example_findCommand_queryJSON() {
 	if err != nil {
 		panic(err)
 	}
-	defer os.RemoveAll(dir)
+	defer func() {
+		if err := os.RemoveAll(dir); err != nil {
+			panic(err)
+		}
+	}()
 	catalogPath := filepath.Join(dir, snapcatalog.Filename)
 	catalog := `[
 		{"snap":"gemma4","models":[{"capabilities":["vision","text"]}]},
