@@ -84,15 +84,7 @@ func (cmd *findCommand) run(cobraCmd *cobra.Command, args []string) error {
 			}
 		}
 	}
-	if len(results) == 0 {
-		if cmd.format == "json" {
-			output, err := cmd.outputJSON(buildFindResults(nil))
-			if err != nil {
-				return err
-			}
-			_, err = fmt.Fprint(cmd.Stdout, output)
-			return err
-		}
+	if len(results) == 0 && cmd.format == "table" {
 		_, err := fmt.Fprintf(cmd.Stderr, "No provider matched the query %q\n", query)
 		return err
 	}
@@ -118,7 +110,7 @@ func (cmd *findCommand) run(cobraCmd *cobra.Command, args []string) error {
 func buildFindResults(entries []snapcatalog.Entry) []findResultOutput {
 	results := make([]findResultOutput, 0, len(entries))
 	for _, entry := range entries {
-		var capabilities []string
+		capabilities := []string{}
 		for _, model := range entry.Models {
 			for _, capability := range model.Capabilities {
 				if capability != "" && !slices.Contains(capabilities, capability) {

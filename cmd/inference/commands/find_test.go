@@ -163,10 +163,32 @@ func Example_findCommand_outputJSON() {
 	//     },
 	//     {
 	//       "name": "qwen3",
-	//       "capabilities": null
+	//       "capabilities": []
 	//     }
 	//   ]
 	// }
+}
+
+func Example_findCommand_outputTable() {
+	cmd := findCommand{}
+	results := buildFindResults([]snapcatalog.Entry{
+		{SnapName: "gemma4", Models: []snapcatalog.Model{
+			{Capabilities: []string{"vision", "text"}},
+			{Capabilities: []string{"text"}},
+		}},
+		{SnapName: "qwen3"},
+	})
+
+	output, err := cmd.outputTable(results)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Print(output)
+
+	// Output:
+	// PROVIDER  CAPABILITIES
+	// gemma4    text, vision
+	// qwen3     -
 }
 
 func TestFindTableWidth(t *testing.T) {
