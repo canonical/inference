@@ -1,10 +1,12 @@
 package commands
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -122,7 +124,7 @@ func TestFindRanking(t *testing.T) {
 func TestFindTableMissingMetadata(t *testing.T) {
 	for _, models := range [][]snapcatalog.Model{nil, {{Name: "embedding", Capabilities: nil}}} {
 		cmd := &findCommand{}
-		got, err := cmd.outputTable([]snapcatalog.Entry{{SnapName: "gemma4", Models: models}})
+		got, err := cmd.outputTable(buildFindResults([]snapcatalog.Entry{{SnapName: "gemma4", Models: models}}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -132,6 +134,62 @@ func TestFindTableMissingMetadata(t *testing.T) {
 			t.Fatalf("got %q, want %q", got, want)
 		}
 	}
+}
+
+func Example_findCommand_outputJSON() {
+	cmd := findCommand{}
+	results := buildFindResults([]snapcatalog.Entry{
+		{SnapName: "gemma4", Models: []snapcatalog.Model{
+			{Capabilities: []string{"vision", "text"}},
+			{Capabilities: []string{"text"}},
+		}},
+		{SnapName: "qwen3"},
+	})
+
+	output, err := cmd.outputJSON(results)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Print(output)
+
+	// Output:
+	// {
+	//   "results": [
+	//     {
+	//       "name": "gemma4",
+	//       "capabilities": [
+	//         "text",
+	//         "vision"
+	//       ]
+	//     },
+	//     {
+	//       "name": "qwen3",
+	//       "capabilities": []
+	//     }
+	//   ]
+	// }
+}
+
+func Example_findCommand_outputTable() {
+	cmd := findCommand{}
+	results := buildFindResults([]snapcatalog.Entry{
+		{SnapName: "gemma4", Models: []snapcatalog.Model{
+			{Capabilities: []string{"vision", "text"}},
+			{Capabilities: []string{"text"}},
+		}},
+		{SnapName: "qwen3"},
+	})
+
+	output, err := cmd.outputTable(results)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Print(output)
+
+	// Output:
+	// PROVIDER  CAPABILITIES
+	// gemma4    text, vision
+	// qwen3     -
 }
 
 func TestFindTableWidth(t *testing.T) {
@@ -160,7 +218,7 @@ func TestFindTableWidth(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := (&findCommand{}).outputTable([]snapcatalog.Entry{test.entry})
+			got, err := (&findCommand{}).outputTable(buildFindResults([]snapcatalog.Entry{test.entry}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -179,11 +237,15 @@ func TestFindTableWidth(t *testing.T) {
 
 func TestFindNoMatches(t *testing.T) {
 	for _, test := range []struct {
-		name   string
-		result string
+		name       string
+		result     string
+		format     string
+		wantStdout string
+		wantStderr string
 	}{
-		{name: "empty store results", result: `[]`},
-		{name: "no catalogue matches", result: `[{"name":"box-linux"}]`},
+		{name: "empty store results", result: `[]`, wantStderr: "No provider matched the query \"unknown\"\n"},
+		{name: "no catalogue matches", result: `[{"name":"box-linux"}]`, wantStderr: "No provider matched the query \"unknown\"\n"},
+		{name: "json empty array", result: `[]`, format: "json", wantStdout: "{\n  \"results\": []\n}\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			ctx, stdout, stderr := newTestContext()
@@ -206,15 +268,18 @@ func TestFindNoMatches(t *testing.T) {
 			t.Cleanup(server.Close)
 			ctx.SnapdClient = &snapd.Client{Socket: socket}
 
-			if err := execute(Find(ctx), "unknown"); err != nil {
+			args := []string{"unknown"}
+			if test.format != "" {
+				args = append(args, "--format="+test.format)
+			}
+			if err := execute(Find(ctx), args...); err != nil {
 				t.Fatalf("expected successful empty search: %v", err)
 			}
-			if stdout.Len() != 0 {
-				t.Fatalf("expected empty stdout, got %q", stdout.String())
+			if got := stdout.String(); got != test.wantStdout {
+				t.Fatalf("unexpected stdout %q", got)
 			}
-			want := "No provider matched the query \"unknown\"\n"
-			if got := stderr.String(); got != want {
-				t.Fatalf("unexpected stderr: want %q, got %q", want, got)
+			if got := stderr.String(); got != test.wantStderr {
+				t.Fatalf("unexpected stderr: want %q, got %q", test.wantStderr, got)
 			}
 		})
 	}
@@ -277,4 +342,97 @@ func TestFindSnapdError(t *testing.T) {
 	if stdout.Len() != 0 {
 		t.Fatalf("unexpected output %q", stdout.String())
 	}
+}
+
+func TestFindJSONCatalogue(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		catalog string
+		want    int
+	}{
+		{name: "populated", catalog: `[{"snap":"gemma4","models":[{"capabilities":["vision","text"]}]},{"snap":"qwen3"}]`, want: 2},
+		{name: "empty", catalog: `[]`, want: 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, stdout, stderr := newTestContext()
+			ctx.SnapCatalog = snapcatalog.WriteFakeCatalog(t, test.catalog)
+			if err := execute(Find(ctx), "--format=json"); err != nil {
+				t.Fatal(err)
+			}
+			var out findOutput
+			if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
+				t.Fatalf("invalid JSON %q: %v", stdout.String(), err)
+			}
+			if len(out.Results) != test.want {
+				t.Fatalf("expected %d results, got %d: %q", test.want, len(out.Results), stdout.String())
+			}
+			if stderr.Len() != 0 {
+				t.Fatalf("expected empty stderr, got %q", stderr.String())
+			}
+		})
+	}
+}
+
+func Example_findCommand_queryJSON() {
+	ctx, stdout, stderr := newTestContext()
+	dir, err := os.MkdirTemp("", "inference-find-example")
+	if err != nil {
+		panic(err)
+	}
+	defer func() {
+		if err := os.RemoveAll(dir); err != nil {
+			panic(err)
+		}
+	}()
+	catalogPath := filepath.Join(dir, snapcatalog.Filename)
+	catalog := `[
+		{"snap":"gemma4","models":[{"capabilities":["vision","text"]}]},
+		{"snap":"qwen3"}
+	]`
+	if err := os.WriteFile(catalogPath, []byte(catalog), 0o600); err != nil {
+		panic(err)
+	}
+	ctx.SnapCatalog = &snapcatalog.Reader{Path: catalogPath}
+	socket := filepath.Join(dir, "snapd.socket")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		panic(err)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet || request.URL.Path != "/v2/find" || request.URL.Query().Get("q") != "Gemma 4" {
+			http.Error(w, "unexpected find request", http.StatusBadRequest)
+			return
+		}
+		if _, err := fmt.Fprint(w, `{"type":"sync","result":[{"name":"box-linux"},{"name":"gemma4"}]}`); err != nil {
+			panic(err)
+		}
+	}))
+	if err := server.Listener.Close(); err != nil {
+		panic(err)
+	}
+	server.Listener = listener
+	server.Start()
+	defer server.Close()
+	ctx.SnapdClient = &snapd.Client{Socket: socket}
+
+	if err := execute(Find(ctx), "Gemma", "4", "--format=json"); err != nil {
+		panic(err)
+	}
+	if stderr.Len() != 0 {
+		panic(fmt.Sprintf("unexpected stderr: %q", stderr.String()))
+	}
+	fmt.Print(stdout.String())
+
+	// Output:
+	// {
+	//   "results": [
+	//     {
+	//       "name": "gemma4",
+	//       "capabilities": [
+	//         "text",
+	//         "vision"
+	//       ]
+	//     }
+	//   ]
+	// }
 }
