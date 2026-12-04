@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -370,4 +371,64 @@ func TestFindJSONCatalogue(t *testing.T) {
 			}
 		})
 	}
+}
+
+func Example_findCommand_queryJSON() {
+	ctx, stdout, stderr := newTestContext()
+	dir, err := os.MkdirTemp("", "inference-find-example")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(dir)
+	catalogPath := filepath.Join(dir, snapcatalog.Filename)
+	catalog := `[
+		{"snap":"gemma4","models":[{"capabilities":["vision","text"]}]},
+		{"snap":"qwen3"}
+	]`
+	if err := os.WriteFile(catalogPath, []byte(catalog), 0o600); err != nil {
+		panic(err)
+	}
+	ctx.SnapCatalog = &snapcatalog.Reader{Path: catalogPath}
+	socket := filepath.Join(dir, "snapd.socket")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		panic(err)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodGet || request.URL.Path != "/v2/find" || request.URL.Query().Get("q") != "Gemma 4" {
+			http.Error(w, "unexpected find request", http.StatusBadRequest)
+			return
+		}
+		if _, err := fmt.Fprint(w, `{"type":"sync","result":[{"name":"box-linux"},{"name":"gemma4"}]}`); err != nil {
+			panic(err)
+		}
+	}))
+	if err := server.Listener.Close(); err != nil {
+		panic(err)
+	}
+	server.Listener = listener
+	server.Start()
+	defer server.Close()
+	ctx.SnapdClient = &snapd.Client{Socket: socket}
+
+	if err := execute(Find(ctx), "Gemma", "4", "--format=json"); err != nil {
+		panic(err)
+	}
+	if stderr.Len() != 0 {
+		panic(fmt.Sprintf("unexpected stderr: %q", stderr.String()))
+	}
+	fmt.Print(stdout.String())
+
+	// Output:
+	// {
+	//   "results": [
+	//     {
+	//       "name": "gemma4",
+	//       "capabilities": [
+	//         "text",
+	//         "vision"
+	//       ]
+	//     }
+	//   ]
+	// }
 }
