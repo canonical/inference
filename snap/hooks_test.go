@@ -18,9 +18,18 @@ func newMockSnapctl(t *testing.T) (string, string) {
 printf '%s\n' "$*" >> "$SNAPCTL_LOG"
 case "$1" in
     get)
+        if [ "$2" = "-d" ]; then
+            if [ "${TEST_CORS_SET:-}" = "1" ]; then
+                printf '{"cors-allowed-origins": "%s", "host": "h", "port": 1}\n' "$TEST_CORS_ORIGINS"
+            else
+                printf '{"host": "h", "port": 1}\n'
+            fi
+            exit 0
+        fi
         case "$2" in
             http.host) printf '%s\n' "$TEST_HOST" ;;
             http.port) printf '%s\n' "$TEST_PORT" ;;
+            http.cors-allowed-origins) printf '%s\n' "$TEST_CORS_ORIGINS" ;;
             *) exit 1 ;;
         esac
         ;;
@@ -93,27 +102,44 @@ func TestPostRefreshHookInitializesMissingConfiguration(t *testing.T) {
 		name        string
 		host        string
 		port        string
+		origins     string
+		corsSet     bool
 		wantSnapctl string
 	}{
 		{
 			name:        "missing configuration",
-			wantSnapctl: "get http.port\nset http.port=8400\nget http.host\nset http.host=127.0.0.1\n",
+			wantSnapctl: "get http.port\nset http.port=8400\nget http.host\nset http.host=127.0.0.1\nget -d http\nset http.cors-allowed-origins=localhost,*.localhost,127.0.0.1,[::1]\n",
 		},
 		{
 			name:        "existing configuration",
 			host:        "0.0.0.0",
 			port:        "9000",
-			wantSnapctl: "get http.port\nget http.host\n",
+			origins:     "https://a.example",
+			corsSet:     true,
+			wantSnapctl: "get http.port\nget http.host\nget -d http\n",
 		},
 		{
 			name:        "missing host",
 			port:        "9000",
-			wantSnapctl: "get http.port\nget http.host\nset http.host=127.0.0.1\n",
+			wantSnapctl: "get http.port\nget http.host\nset http.host=127.0.0.1\nget -d http\nset http.cors-allowed-origins=localhost,*.localhost,127.0.0.1,[::1]\n",
 		},
 		{
 			name:        "missing port",
 			host:        "::1",
-			wantSnapctl: "get http.port\nset http.port=8400\nget http.host\n",
+			wantSnapctl: "get http.port\nset http.port=8400\nget http.host\nget -d http\nset http.cors-allowed-origins=localhost,*.localhost,127.0.0.1,[::1]\n",
+		},
+		{
+			name:        "explicitly empty CORS option",
+			host:        "0.0.0.0",
+			port:        "9000",
+			corsSet:     true,
+			wantSnapctl: "get http.port\nget http.host\nget -d http\n",
+		},
+		{
+			name:        "missing CORS option",
+			host:        "0.0.0.0",
+			port:        "9000",
+			wantSnapctl: "get http.port\nget http.host\nget -d http\nset http.cors-allowed-origins=localhost,*.localhost,127.0.0.1,[::1]\n",
 		},
 	}
 
@@ -126,13 +152,19 @@ func TestPostRefreshHookInitializesMissingConfiguration(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			corsSet := "0"
+			if test.corsSet {
+				corsSet = "1"
+			}
 			command := exec.Command("sh", "hooks/post-refresh")
 			command.Env = append(os.Environ(),
+				"TEST_CORS_SET="+corsSet,
 				"PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"SNAP="+snapDir,
 				"SNAP_COMMON="+commonDir,
 				"TEST_HOST="+test.host,
 				"TEST_PORT="+test.port,
+				"TEST_CORS_ORIGINS="+test.origins,
 				"SNAPCTL_LOG="+snapctlLog,
 			)
 			if output, err := command.CombinedOutput(); err != nil {
@@ -148,6 +180,59 @@ func TestPostRefreshHookInitializesMissingConfiguration(t *testing.T) {
 			}
 			if _, err := os.Stat(filepath.Join(commonDir, "onboarded-snaps.json")); err != nil {
 				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestInstallHookInitializesConfiguration(t *testing.T) {
+	binDir, snapctlLog := newMockSnapctl(t)
+	snapDir := t.TempDir()
+	commonDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(snapDir, "onboarded-snaps.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command("sh", "hooks/install")
+	command.Env = append(os.Environ(),
+		"PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"SNAP="+snapDir,
+		"SNAP_COMMON="+commonDir,
+		"SNAPCTL_LOG="+snapctlLog,
+	)
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("install hook failed: %v: %s", err, output)
+	}
+	commands, err := os.ReadFile(snapctlLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "set http.port=8400\nset http.host=127.0.0.1\nset http.cors-allowed-origins=localhost,*.localhost,127.0.0.1,[::1]\n"; string(commands) != want {
+		t.Fatalf("snapctl commands %q, want %q", commands, want)
+	}
+	if _, err := os.Stat(filepath.Join(commonDir, "onboarded-snaps.json")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSeedEnvironment(t *testing.T) {
+	for _, corsOrigins := range []string{"", "https://a.example,*.b.example"} {
+		t.Run(corsOrigins, func(t *testing.T) {
+			binDir, snapctlLog := newMockSnapctl(t)
+			command := exec.Command("bash", "local/seed-env.sh", "sh", "-c",
+				`printf '%s\n' "$HTTP_HOST" "$HTTP_PORT" "$HTTP_CORS_ALLOWED_ORIGINS"`)
+			command.Env = append(os.Environ(),
+				"PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"TEST_HOST=::1",
+				"TEST_PORT=9000",
+				"TEST_CORS_ORIGINS="+corsOrigins,
+				"SNAPCTL_LOG="+snapctlLog,
+			)
+			output, err := command.CombinedOutput()
+			if err != nil {
+				t.Fatalf("seed environment failed: %v: %s", err, output)
+			}
+			if want := "::1\n9000\n" + corsOrigins + "\n"; string(output) != want {
+				t.Fatalf("environment output %q, want %q", output, want)
 			}
 		})
 	}
