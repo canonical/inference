@@ -406,8 +406,6 @@ func TestInstallSnap_ConnectsProviderWhenAlreadyInstalled(t *testing.T) {
 				"message":"snap \"gemma4\" is already installed",
 				"kind":"snap-already-installed"
 			}}`)
-		case r.Method == http.MethodGet && r.URL.Path == "/v2/snaps/gemma4":
-			_, _ = fmt.Fprint(w, `{"type":"sync","status":"OK","result":{"name":"gemma4","status":"active"}}`)
 		case r.Method == http.MethodPost && r.URL.Path == "/v2/interfaces":
 			writeAsyncAccepted(w, "connect")
 		case r.Method == http.MethodGet && r.URL.Path == "/v2/changes/connect":
@@ -429,7 +427,6 @@ func TestInstallSnap_ConnectsProviderWhenAlreadyInstalled(t *testing.T) {
 
 	wantRequests := []string{
 		"POST /v2/snaps/gemma4",
-		"GET /v2/snaps/gemma4",
 		"POST /v2/interfaces",
 		"GET /v2/changes/connect",
 	}
@@ -450,8 +447,6 @@ func TestInstallSnap_AcceptsAlreadyConnectedProvider(t *testing.T) {
 				"message":"snap \"gemma4\" is already installed",
 				"kind":"snap-already-installed"
 			}}`)
-		case r.Method == http.MethodGet && r.URL.Path == "/v2/snaps/gemma4":
-			_, _ = fmt.Fprint(w, `{"type":"sync","status":"OK","result":{"name":"gemma4","status":"active"}}`)
 		case r.Method == http.MethodPost && r.URL.Path == "/v2/interfaces":
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = fmt.Fprint(w, `{"type":"error","status":"Bad Request","status-code":400,"result":{
@@ -822,121 +817,5 @@ func TestRunInstall_ChangeReadyAtCancellationSkipsAbort(t *testing.T) {
 
 	if err := runInstall(ctx, client, "smollm2", nil); err != nil {
 		t.Fatalf("got %v, want the completed install to be reported as success", err)
-	}
-}
-
-func TestInstallSnap_EnablesSnapdDisabledSnapBeforeConnecting(t *testing.T) {
-	var requests []string
-	socket := newUnixServer(t, func(w http.ResponseWriter, r *http.Request) {
-		requests = append(requests, r.Method+" "+r.URL.Path)
-		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/v2/snaps/gemma4":
-			var body struct {
-				Action string `json:"action"`
-			}
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			if body.Action == "install" {
-				w.WriteHeader(http.StatusBadRequest)
-				_, _ = fmt.Fprint(w, `{"type":"error","status":"Bad Request","status-code":400,"result":{
-					"message":"snap \"gemma4\" is already installed",
-					"kind":"snap-already-installed"
-				}}`)
-				return
-			}
-			writeAsyncAccepted(w, "enable")
-		case r.Method == http.MethodGet && r.URL.Path == "/v2/snaps/gemma4":
-			_, _ = fmt.Fprint(w, `{"type":"sync","status":"OK","result":{"name":"gemma4","status":"installed"}}`)
-		case r.Method == http.MethodPost && r.URL.Path == "/v2/interfaces":
-			writeAsyncAccepted(w, "connect")
-		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v2/changes/"):
-			_, _ = fmt.Fprint(w, `{"type":"sync","status":"OK","result":{"status":"Done","ready":true}}`)
-		default:
-			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
-		}
-	})
-
-	var stdout bytes.Buffer
-	err := InstallSnap(
-		context.Background(),
-		&Context{Stdout: &stdout, SnapdClient: &snapd.Client{Socket: socket}},
-		"gemma4",
-	)
-	if err != nil {
-		t.Fatalf("InstallSnap: %v", err)
-	}
-
-	wantRequests := []string{
-		"POST /v2/snaps/gemma4",
-		"GET /v2/snaps/gemma4",
-		"POST /v2/snaps/gemma4",
-		"GET /v2/changes/enable",
-		"POST /v2/interfaces",
-		"GET /v2/changes/connect",
-	}
-	if strings.Join(requests, "\n") != strings.Join(wantRequests, "\n") {
-		t.Fatalf("got requests %q, want %q", requests, wantRequests)
-	}
-}
-
-func TestInstallSnap_AlreadyInstalledEnableFailureIsReported(t *testing.T) {
-	socket := newUnixServer(t, func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/v2/snaps/gemma4":
-			var body struct {
-				Action string `json:"action"`
-			}
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			if body.Action == "install" {
-				w.WriteHeader(http.StatusBadRequest)
-				_, _ = fmt.Fprint(w, `{"type":"error","status":"Bad Request","status-code":400,"result":{
-					"message":"snap \"gemma4\" is already installed",
-					"kind":"snap-already-installed"
-				}}`)
-				return
-			}
-			writeAsyncAccepted(w, "enable")
-		case r.Method == http.MethodGet && r.URL.Path == "/v2/snaps/gemma4":
-			_, _ = fmt.Fprint(w, `{"type":"sync","status":"OK","result":{"name":"gemma4","status":"installed"}}`)
-		case r.Method == http.MethodGet && r.URL.Path == "/v2/changes/enable":
-			_, _ = fmt.Fprint(w, `{"type":"sync","status":"OK","result":{"status":"Error","ready":true,"err":"boom"}}`)
-		default:
-			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
-		}
-	})
-
-	err := InstallSnap(
-		context.Background(),
-		&Context{Stdout: &bytes.Buffer{}, SnapdClient: &snapd.Client{Socket: socket}},
-		"gemma4",
-	)
-	if err == nil || !strings.Contains(err.Error(), "enabling gemma4") || !strings.Contains(err.Error(), "boom") {
-		t.Fatalf("got %v, want an enabling error containing boom", err)
-	}
-}
-
-func TestInstallSnap_AlreadyInstalledStatusFailureIsNotReportedAsEnabling(t *testing.T) {
-	socket := newUnixServer(t, func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/v2/snaps/gemma4":
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = fmt.Fprint(w, `{"type":"error","status":"Bad Request","status-code":400,"result":{
-				"message":"snap \"gemma4\" is already installed",
-				"kind":"snap-already-installed"
-			}}`)
-		case r.Method == http.MethodGet && r.URL.Path == "/v2/snaps/gemma4":
-			w.WriteHeader(http.StatusInternalServerError)
-			_, _ = fmt.Fprint(w, `{"type":"error","status":"Internal Server Error","status-code":500,"result":{"message":"oops"}}`)
-		default:
-			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
-		}
-	})
-
-	err := InstallSnap(
-		context.Background(),
-		&Context{Stdout: &bytes.Buffer{}, SnapdClient: &snapd.Client{Socket: socket}},
-		"gemma4",
-	)
-	if err == nil || !strings.Contains(err.Error(), "reading status of gemma4") || strings.Contains(err.Error(), "enabling") {
-		t.Fatalf("got %v, want a status error", err)
 	}
 }

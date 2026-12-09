@@ -57,11 +57,6 @@ func InstallSnap(ctx context.Context, cliCtx *Context, name string) error {
 	}
 
 	alreadyInstalled := errors.Is(err, snapd.ErrAlreadyInstalled)
-	if alreadyInstalled {
-		if err = enableIfDisabled(ctx, cliCtx, name); err != nil {
-			return err
-		}
-	}
 	if err = runConnect(ctx, cliCtx.SnapdClient, name, cliCtx.Stdout); err != nil &&
 		!errors.Is(err, snapd.ErrInterfacesUnchanged) {
 		switch {
@@ -87,42 +82,6 @@ func InstallSnap(ctx context.Context, cliCtx *Context, name string) error {
 	}
 	_, err = fmt.Fprintf(cliCtx.Stdout, "Installed %s\n", name)
 	return err
-}
-
-func enableIfDisabled(ctx context.Context, cliCtx *Context, name string) error {
-	status, err := cliCtx.SnapdClient.Status(ctx, name)
-	if err != nil {
-		return snapdStepError(fmt.Sprintf("reading status of %s", name), "status check", err)
-	}
-	if status != snapd.SnapStatusInstalled {
-		return nil
-	}
-	if err := runEnable(ctx, cliCtx.SnapdClient, name, cliCtx.Stdout); err != nil {
-		return snapdStepError(fmt.Sprintf("enabling %s", name), "enabling", err)
-	}
-	return nil
-}
-
-func snapdStepError(description, cancelledAction string, err error) error {
-	switch {
-	case errors.Is(err, context.Canceled):
-		return cancelledError(cancelledAction, err)
-	case errors.Is(err, snapd.ErrAccessDenied), errors.Is(err, snapd.ErrSocketUnreachable):
-		return FriendlySnapdError(err)
-	default:
-		return fmt.Errorf("%s: %w", description, err)
-	}
-}
-
-func runEnable(ctx context.Context, client *snapd.Client, snapName string, w io.Writer) error {
-	progress := newProgressPrinter(w)
-	defer progress.Finished()
-
-	changeID, err := startWithConflictRetry(ctx, client, snapName, progress, client.Enable)
-	if err != nil {
-		return err
-	}
-	return waitForChangeOrAbort(ctx, client, changeID, progress)
 }
 
 func runInstall(ctx context.Context, client *snapd.Client, snapName string, w io.Writer) error {
