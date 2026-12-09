@@ -13,8 +13,8 @@ import (
 
 const (
 	PathEnvVar = "API_KEY_FILE"
-	fileName   = "api-key"
-	prefix     = "sk-"
+	fileName   = "api-key.txt"
+	prefix     = "sk-" // commonly used prefix for OpenAI API keys
 	keyBytes   = 32
 )
 
@@ -54,8 +54,6 @@ func Read(path string) (string, error) {
 }
 
 // Ensure returns the key in path, creating one if the file does not exist.
-// The daemon is the only process that ever writes this file, so no
-// concurrency protection is needed.
 func Ensure(path string) (string, error) {
 	key, err := Read(path)
 	if err == nil {

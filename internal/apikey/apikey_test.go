@@ -9,15 +9,14 @@ import (
 )
 
 func TestEnsureCreatesPrivateKeyOnce(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "sub", "api-key")
+	path := filepath.Join(t.TempDir(), "sub", "api-key.txt")
 
 	first, err := Ensure(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	firstKey := string(first)
-	if !strings.HasPrefix(firstKey, "sk-") || len(firstKey) != len("sk-")+64 {
-		t.Fatalf("unexpected key %q", firstKey)
+	if !strings.HasPrefix(first, "sk-") || len(first) != len("sk-")+64 {
+		t.Fatalf("unexpected key %q", first)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
