@@ -26,7 +26,8 @@ const (
 
 type ProxyHandler struct {
 	allowedOrigins []*regexp.Regexp
-	tokens         TokenSource
+	apiKey         string
+	apiKeyRequired bool
 	models         models.Service
 	client         *http.Client
 	baseLogger     *slog.Logger

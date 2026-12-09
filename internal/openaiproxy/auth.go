@@ -8,51 +8,42 @@ import (
 	"strings"
 )
 
-type TokenSource interface {
-	Token() (string, error)
-}
-
-func (h *ProxyHandler) RequireToken(source TokenSource) {
-	h.tokens = source
+func (h *ProxyHandler) RequireAPIKey(key string) {
+	h.apiKey = key
+	h.apiKeyRequired = true
 }
 
 func (h *ProxyHandler) handleAuth(w http.ResponseWriter, r *http.Request, logger *slog.Logger) bool {
-	if h.tokens == nil {
+	if !h.apiKeyRequired {
 		return false
 	}
-	expected, err := h.tokens.Token()
-	if err != nil {
-		logger.Error("rejecting request", "reason", "API token is unavailable", "error", err)
-		writeError(w, http.StatusServiceUnavailable, "Authentication is not available.", "service_unavailable")
-		return true
-	}
-	provided, ok := bearerToken(r)
-	if !ok || !tokensEqual(provided, expected) {
-		logger.Warn("rejecting request", "reason", "missing or invalid API token")
-		w.Header().Set("WWW-Authenticate", `Bearer realm="inference"`)
+	provided, ok := bearerKey(r)
+	if !ok || !keysEqual(provided, h.apiKey) {
+		logger.Warn("rejecting request", "reason", "client did not send a valid API key")
+		w.Header().Set("WWW-Authenticate", "Bearer")
 		writeError(w, http.StatusUnauthorized, "Missing or invalid API key.", "invalid_request_error")
 		return true
 	}
 	return false
 }
 
-func bearerToken(r *http.Request) (string, bool) {
+func bearerKey(r *http.Request) (string, bool) {
 	values := r.Header.Values("Authorization")
 	if len(values) != 1 {
 		return "", false
 	}
-	scheme, token, found := strings.Cut(values[0], " ")
+	scheme, key, found := strings.Cut(values[0], " ")
 	if !found || !strings.EqualFold(scheme, "Bearer") {
 		return "", false
 	}
-	token = strings.TrimSpace(token)
-	return token, token != ""
+	key = strings.TrimSpace(key)
+	return key, key != ""
 }
 
-func tokensEqual(a, b string) bool {
+func keysEqual(a, b string) bool {
 	// A plain == stops at the first differing byte, so response time could leak how much
-	// of a guessed token is correct. ConstantTimeCompare avoids that, but returns early
-	// when lengths differ, leaking the token length. Hashing both sides to a fixed size
+	// of a guessed key is correct. ConstantTimeCompare avoids that, but returns early
+	// when lengths differ, leaking the key length. Hashing both sides to a fixed size
 	// first removes that shortcut.
 	hashA, hashB := sha256.Sum256([]byte(a)), sha256.Sum256([]byte(b))
 	return subtle.ConstantTimeCompare(hashA[:], hashB[:]) == 1

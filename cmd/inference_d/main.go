@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/canonical/inference/internal/apitoken"
+	"github.com/canonical/inference/internal/apikey"
 	"github.com/canonical/inference/internal/openaiproxy"
 	"github.com/canonical/inference/internal/providers"
 	"github.com/canonical/inference/internal/snapcatalog"
@@ -75,18 +75,18 @@ func main() {
 	logger.Info("allowed request origins", "origins", options.corsOrigins)
 	handler := openaiproxy.NewProxyHandler(providerService, newUpstreamClient(), logger, options.corsOrigins)
 	if options.authRequired {
-		tokenPath := apitoken.DefaultPath()
-		if tokenPath == "" {
-			logger.Error("API token file is not configured", "environment", apitoken.PathEnvVar)
+		keyPath := apikey.DefaultPath()
+		if keyPath == "" {
+			logger.Error("API key file is not configured", "environment", apikey.PathEnvVar)
 			os.Exit(1)
 		}
-		token, err := apitoken.Ensure(tokenPath)
+		key, err := apikey.Ensure(keyPath)
 		if err != nil {
-			logger.Error("preparing API token", "error", err)
+			logger.Error("preparing API key", "error", err)
 			os.Exit(1)
 		}
-		handler.RequireToken(apitoken.Static(token))
-		logger.Info("API authentication is enabled", "token file", tokenPath)
+		handler.RequireAPIKey(key)
+		logger.Info("API authentication is enabled", "key-file", keyPath)
 	} else {
 		logger.Warn("API authentication is disabled", "environment", httpAuthEnvVar)
 	}

@@ -1,7 +1,6 @@
 package openaiproxy
 
 import (
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -9,16 +8,9 @@ import (
 	"github.com/canonical/inference/internal/providers"
 )
 
-type staticToken struct {
-	token string
-	err   error
-}
-
-func (s staticToken) Token() (string, error) { return s.token, s.err }
-
-func TestHandlerRequiresBearerToken(t *testing.T) {
+func TestHandlerRequiresBearerKey(t *testing.T) {
 	handler := NewProxyHandler(&fakeProviders{list: []providers.Provider{}}, nil, discardLogger(), []string{"localhost"})
-	handler.RequireToken(staticToken{token: "sk-secret"})
+	handler.RequireAPIKey("sk-secret")
 
 	tests := []struct {
 		name   string
@@ -28,7 +20,7 @@ func TestHandlerRequiresBearerToken(t *testing.T) {
 		want   int
 	}{
 		{name: "no header", method: http.MethodGet, want: http.StatusUnauthorized},
-		{name: "wrong token", method: http.MethodGet, header: []string{"Bearer nope"}, want: http.StatusUnauthorized},
+		{name: "wrong key", method: http.MethodGet, header: []string{"Bearer sk-wrong"}, want: http.StatusUnauthorized},
 		{name: "basic scheme", method: http.MethodGet, header: []string{"Basic sk-secret"}, want: http.StatusUnauthorized},
 		{name: "duplicate headers", method: http.MethodGet, header: []string{"Bearer sk-secret", "Bearer sk-secret"}, want: http.StatusUnauthorized},
 		{name: "valid", method: http.MethodGet, header: []string{"Bearer sk-secret"}, want: http.StatusOK},
@@ -54,18 +46,5 @@ func TestHandlerRequiresBearerToken(t *testing.T) {
 				t.Error("missing WWW-Authenticate header")
 			}
 		})
-	}
-}
-
-func TestHandlerFailsClosedWithoutToken(t *testing.T) {
-	handler := NewProxyHandler(&fakeProviders{}, nil, discardLogger(), []string{"localhost"})
-	handler.RequireToken(staticToken{err: errors.New("boom")})
-
-	request := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
-	request.Header.Set("Authorization", "Bearer anything")
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusServiceUnavailable {
-		t.Fatalf("got status %d, want 503", response.Code)
 	}
 }
