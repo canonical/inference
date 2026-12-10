@@ -53,6 +53,20 @@ func TestRemoveWithoutStorageEntrySucceeds(t *testing.T) {
 	}
 }
 
+func TestRemoveFailureWithoutStorageEntryDoesNotAddProvider(t *testing.T) {
+	ctx := newInstallRemoveContext(t, func(w http.ResponseWriter, _ *http.Request) {
+		writeSnapdError(w, "unexpected-error")
+	})
+
+	if err := execute(Remove(ctx), "gemma4"); err == nil {
+		t.Fatal("expected remove error")
+	}
+
+	if exists, err := ctx.Storage.ProviderExists("gemma4"); err != nil || exists {
+		t.Fatalf("ProviderExists = %t, %v; want false, nil", exists, err)
+	}
+}
+
 func TestRemoveNotInstalledSnapDeletesStaleStorageEntry(t *testing.T) {
 	ctx := newInstallRemoveContext(t, func(w http.ResponseWriter, _ *http.Request) {
 		writeSnapdError(w, "snap-not-installed")
