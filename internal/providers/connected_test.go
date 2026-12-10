@@ -285,7 +285,7 @@ func TestListMergesCatalogAndConnectedProviders(t *testing.T) {
 		"custom":    snapd.SnapStatusInstalled,
 	})
 
-	result, err := newService(catalog, client, root, nil).List(context.Background())
+	result, err := NewService(catalog, client, root, nil).List(context.Background())
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -327,7 +327,7 @@ func TestListFailsWhenSnapStatusCannotBeRead(t *testing.T) {
 	writeProviderEnv(t, root, "custom-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_NAME=custom\n")
 	client := &snapd.Client{Socket: filepath.Join(t.TempDir(), "missing.socket")}
 
-	_, err := newService(catalog, client, root, nil).ListInstalled(context.Background())
+	_, err := NewService(catalog, client, root, nil).ListInstalled(context.Background())
 	if err == nil {
 		t.Fatal("got nil error, want snapd error")
 	}
@@ -338,7 +338,7 @@ func TestListFailsWhenCatalogFails(t *testing.T) {
 	writeProviderEnv(t, root, "custom-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_NAME=custom\n")
 	client, _ := snapd.NewFakeServer(t, map[string]string{"custom": snapd.SnapStatusActive})
 
-	_, err := newService(snapcatalog.WriteFakeCatalog(t, "not json"), client, root, nil).List(context.Background())
+	_, err := NewService(snapcatalog.WriteFakeCatalog(t, "not json"), client, root, nil).List(context.Background())
 	if err == nil {
 		t.Fatal("got nil error, want catalog error")
 	}
@@ -352,7 +352,7 @@ func TestListFailsWhenConnectedSourceFails(t *testing.T) {
 
 	catalog := snapcatalog.WriteFakeCatalog(t, `[]`)
 	client, _ := snapd.NewFakeServer(t, nil)
-	_, err := newService(catalog, client, root, nil).List(context.Background())
+	_, err := NewService(catalog, client, root, nil).List(context.Background())
 	if err == nil {
 		t.Fatal("got nil error, want connected source error")
 	}
@@ -402,7 +402,7 @@ func TestListReadsStorageOnEveryCall(t *testing.T) {
 	writeProviderEnv(t, root, "a-mount", "OPENAI_BASE_URL=http://localhost:8080/v1\nSNAP_NAME=a\n")
 	client, _ := snapd.NewFakeServer(t, map[string]string{"a": snapd.SnapStatusActive})
 	storage := storage.NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
-	service := newService(catalog, client, root, storage)
+	service := NewService(catalog, client, root, storage)
 
 	for _, enabled := range []bool{true, false, true} {
 		var err error
@@ -432,7 +432,7 @@ func TestListKeepsDisabledProvidersInstalled(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := newService(catalog, client, "", storage).ListInstalled(context.Background())
+	result, err := NewService(catalog, client, "", storage).ListInstalled(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +449,7 @@ func TestListWithoutStorageSyncDoesNotWriteStorage(t *testing.T) {
 	storagePath := filepath.Join(t.TempDir(), "storage.json")
 	storage := storage.NewWithPath(storagePath)
 
-	result, err := newService(catalog, client, root, storage).List(context.Background())
+	result, err := NewService(catalog, client, root, storage).List(context.Background())
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}

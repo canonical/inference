@@ -100,15 +100,6 @@ func NewService(
 	shareProvidersPath string,
 	storage storage.Storage,
 ) Service {
-	return newService(catalog, snapdClient, shareProvidersPath, storage)
-}
-
-func newService(
-	catalog *snapcatalog.Reader,
-	snapdClient *snapd.Client,
-	shareProvidersPath string,
-	storage storage.Storage,
-) Service {
 	return &service{
 		catalog:            catalog,
 		snapdClient:        snapdClient,
