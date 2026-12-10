@@ -60,6 +60,22 @@ func (s *fileStorage) ProviderExists(name string) (bool, error) {
 	return exists, nil
 }
 
+func (s *fileStorage) AddProvider(name string, provider Provider) error {
+	doc, unlock, err := s.readLocked()
+	if err != nil {
+		return fmt.Errorf("reading storage: %w", err)
+	}
+	defer unlock()
+
+	if err := doc.addProvider(name, provider); err != nil {
+		return fmt.Errorf("adding provider %s: %w", name, err)
+	}
+	if err := s.write(doc); err != nil {
+		return fmt.Errorf("writing storage: %w", err)
+	}
+	return nil
+}
+
 func (s *fileStorage) AddMissingProviders(names ...string) error {
 	doc, unlock, err := s.readLocked()
 	if err != nil {

@@ -10,6 +10,7 @@ type Storage interface {
 	GetProvider(name string) (Provider, error)
 	GetProviders() (map[string]Provider, error)
 	ProviderExists(name string) (bool, error)
+	AddProvider(name string, provider Provider) error
 	AddMissingProviders(name ...string) error
 	EnableProvider(name string) (changed bool, err error)
 	DisableProvider(name string) (changed bool, err error)
