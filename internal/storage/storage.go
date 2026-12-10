@@ -7,6 +7,7 @@ var ErrProviderNotFound = errors.New("does not exist")
 var ErrProviderAlreadyExists = errors.New("already exists")
 
 type Storage interface {
+	GetProvider(name string) (Provider, error)
 	GetProviders() (map[string]Provider, error)
 	ProviderExists(name string) (bool, error)
 	AddMissingProviders(name ...string) error

@@ -31,6 +31,18 @@ func getStorageFilePath() string {
 	return os.ExpandEnv(defaultFilePath)
 }
 
+func (s *fileStorage) GetProvider(name string) (Provider, error) {
+	doc, err := s.read()
+	if err != nil {
+		return Provider{}, fmt.Errorf("reading storage: %w", err)
+	}
+	provider, exists := doc.Providers[name]
+	if !exists {
+		return Provider{}, fmt.Errorf("provider %s %w", name, ErrProviderNotFound)
+	}
+	return provider, nil
+}
+
 func (s *fileStorage) GetProviders() (map[string]Provider, error) {
 	doc, err := s.read()
 	if err != nil {
