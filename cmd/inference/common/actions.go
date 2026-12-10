@@ -20,13 +20,12 @@ var errSnapdControlNotConnected = errors.New(
 	`cannot reach snapd. Connect the snapd-control interface`,
 )
 
-var ErrStorageAccessDenied = errors.New("access denied. Try again using sudo")
-var errSnapdAccessDenied = errors.New("access denied. Try again using sudo")
+var ErrAccessDenied = errors.New("access denied. Try again using sudo")
 
 func FriendlySnapdError(err error) error {
 	switch {
 	case errors.Is(err, snapd.ErrAccessDenied):
-		return errSnapdAccessDenied
+		return ErrAccessDenied
 	case errors.Is(err, snapd.ErrSocketUnreachable):
 		return errSnapdControlNotConnected
 	default:
