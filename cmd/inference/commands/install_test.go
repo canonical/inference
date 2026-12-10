@@ -111,18 +111,37 @@ func TestInstallKeepsExistingProviderSetting(t *testing.T) {
 	}
 }
 
-func TestInstallFailureDoesNotTouchStorage(t *testing.T) {
+func TestInstallFailureRemovesAddedProvider(t *testing.T) {
 	ctx := newInstallRemoveContext(t, func(w http.ResponseWriter, _ *http.Request) {
 		writeSnapdError(w, "snap-not-found")
 	})
-	storagePath := filepath.Join(t.TempDir(), "storage.json")
-	ctx.Storage = storage.NewWithPath(storagePath)
 
 	if err := execute(Install(ctx), "gemma4"); err == nil {
 		t.Fatal("expected install error")
 	}
 
-	if _, err := os.Stat(storagePath); !os.IsNotExist(err) {
-		t.Fatalf("storage file should not be created, stat error = %v", err)
+	if exists, err := ctx.Storage.ProviderExists("gemma4"); err != nil || exists {
+		t.Fatalf("ProviderExists = %t, %v; want false, nil", exists, err)
+	}
+}
+
+func TestInstallFailureKeepsExistingProviderSetting(t *testing.T) {
+	ctx := newInstallRemoveContext(t, func(w http.ResponseWriter, _ *http.Request) {
+		writeSnapdError(w, "snap-not-found")
+	})
+	if _, err := ctx.Storage.DisableProvider("gemma4"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := execute(Install(ctx), "gemma4"); err == nil {
+		t.Fatal("expected install error")
+	}
+
+	provider, err := ctx.Storage.GetProvider("gemma4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if provider.Enabled {
+		t.Fatal("failed install should preserve the disabled provider")
 	}
 }
