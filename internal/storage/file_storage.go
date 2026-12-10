@@ -48,7 +48,7 @@ func (s *fileStorage) ProviderExists(name string) (bool, error) {
 	return exists, nil
 }
 
-func (s *fileStorage) AddMissingProviders(names []string) error {
+func (s *fileStorage) AddMissingProviders(names ...string) error {
 	doc, unlock, err := s.readLocked()
 	if err != nil {
 		return fmt.Errorf("reading storage: %w", err)

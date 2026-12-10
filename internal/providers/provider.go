@@ -189,7 +189,7 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 			for i, provider := range connectedProviders {
 				names[i] = provider.Name
 			}
-			if err := s.storage.AddMissingProviders(names); err != nil {
+			if err := s.storage.AddMissingProviders(names...); err != nil {
 				return nil, fmt.Errorf("syncing provider storage: %w", err)
 			}
 		}

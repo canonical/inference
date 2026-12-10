@@ -9,7 +9,7 @@ var ErrProviderAlreadyExists = errors.New("already exists")
 type Storage interface {
 	GetProviders() (map[string]Provider, error)
 	ProviderExists(name string) (bool, error)
-	AddMissingProviders(names []string) error
+	AddMissingProviders(name ...string) error
 	EnableProvider(name string) (changed bool, err error)
 	DisableProvider(name string) (changed bool, err error)
 	RemoveProvider(name string) error
