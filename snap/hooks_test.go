@@ -223,20 +223,23 @@ func TestSeedEnvironment(t *testing.T) {
 	for _, corsOrigins := range []string{"", "https://a.example,*.b.example"} {
 		t.Run(corsOrigins, func(t *testing.T) {
 			binDir, snapctlLog := newMockSnapctl(t)
+			commonDir := t.TempDir()
 			command := exec.Command("bash", "local/seed-env.sh", "sh", "-c",
-				`printf '%s\n' "$HTTP_HOST" "$HTTP_PORT" "$HTTP_CORS_ALLOWED_ORIGINS"`)
+				`printf '%s\n' "$HTTP_HOST" "$HTTP_PORT" "$HTTP_CORS_ALLOWED_ORIGINS" "$HTTP_AUTH" "$API_KEY_PATH"`)
 			command.Env = append(os.Environ(),
 				"PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 				"TEST_HOST=::1",
 				"TEST_PORT=9000",
 				"TEST_CORS_ORIGINS="+corsOrigins,
+				"TEST_AUTH=true",
+				"SNAP_COMMON="+commonDir,
 				"SNAPCTL_LOG="+snapctlLog,
 			)
 			output, err := command.CombinedOutput()
 			if err != nil {
 				t.Fatalf("seed environment failed: %v: %s", err, output)
 			}
-			if want := "::1\n9000\n" + corsOrigins + "\n"; string(output) != want {
+			if want := "::1\n9000\n" + corsOrigins + "\ntrue\n" + filepath.Join(commonDir, "api-key.txt") + "\n"; string(output) != want {
 				t.Fatalf("environment output %q, want %q", output, want)
 			}
 		})
