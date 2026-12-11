@@ -29,6 +29,8 @@ const (
 	logLevelEnvVar            = "LOG_LEVEL"
 	enableTimestampsEnvVar    = "LOG_TIMESTAMPS"
 	httpCORSOriginsEnvVar     = "HTTP_CORS_ALLOWED_ORIGINS"
+	httpAuthEnvVar            = "HTTP_AUTH"
+	apiKeyPathEnvVar          = "API_KEY_PATH"
 	defaultHost               = "127.0.0.1"
 	defaultPort               = 8400
 	catalogRefreshInterval    = 12 * time.Hour
@@ -72,6 +74,17 @@ func main() {
 
 	logger.Info("allowed request origins", "origins", options.corsOrigins)
 	handler := openaiproxy.NewProxyHandler(providerService, newUpstreamClient(), logger, options.corsOrigins)
+	if options.authRequired {
+		key, err := ensureAPIKey(options.apiKeyPath, logger)
+		if err != nil {
+			logger.Error("preparing API key", "error", err)
+			os.Exit(1)
+		}
+		handler.RequireAPIKey(key)
+		logger.Info("API authentication is enabled", "key-path", options.apiKeyPath)
+	} else {
+		logger.Warn("API authentication is disabled", "environment", httpAuthEnvVar)
+	}
 	if err := handler.RefreshRouting(ctx); err != nil {
 		logger.Warn("initializing provider models", "error", err)
 	}
@@ -238,6 +251,8 @@ type serverOptions struct {
 	logLevel      slog.Level
 	logTimestamps bool
 	corsOrigins   []string
+	authRequired  bool
+	apiKeyPath    string
 }
 
 func serverOptionsFromEnvironment() (serverOptions, error) {
@@ -265,12 +280,28 @@ func serverOptionsFromEnvironment() (serverOptions, error) {
 
 	timestamps := os.Getenv(enableTimestampsEnvVar) == "true"
 
+	authRequired := false
+	switch os.Getenv(httpAuthEnvVar) {
+	case "", "false":
+	case "true":
+		authRequired = true
+	default:
+		return serverOptions{}, fmt.Errorf("%s must be true or false", httpAuthEnvVar)
+	}
+
+	apiKeyPath := os.Getenv(apiKeyPathEnvVar)
+	if authRequired && apiKeyPath == "" {
+		return serverOptions{}, fmt.Errorf("%s must be set when %s is true", apiKeyPathEnvVar, httpAuthEnvVar)
+	}
+
 	return serverOptions{
 		host:          host,
 		port:          port,
 		logLevel:      level,
 		logTimestamps: timestamps,
 		corsOrigins:   openaiproxy.ParseAllowedOrigins(os.Getenv(httpCORSOriginsEnvVar)),
+		authRequired:  authRequired,
+		apiKeyPath:    apiKeyPath,
 	}, nil
 }
 

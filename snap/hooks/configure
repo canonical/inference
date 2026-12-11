@@ -21,4 +21,13 @@ if [ "$port" -gt 65535 ]; then
     exit 1
 fi
 
+auth="$(snapctl get http.auth)"
+case "$auth" in
+    ''|true|false) ;;
+    *)
+        echo "http.auth must be true or false" >&2
+        exit 1
+        ;;
+esac
+
 snapctl restart "$SNAP_INSTANCE_NAME"

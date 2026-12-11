@@ -82,6 +82,8 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 		want             serverOptions
 		wantErr          bool
 		corsOrigins      string
+		auth             string
+		apiKeyPath       string
 	}{
 		{
 			name: "defaults",
@@ -122,6 +124,11 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 		},
 		{name: "CORS origins empty", corsOrigins: " , ", want: serverOptions{host: defaultHost, port: defaultPort}},
 		{name: "CORS origins", corsOrigins: "https://a.example, *.b.example ,", want: serverOptions{host: defaultHost, port: defaultPort, corsOrigins: []string{"https://a.example", "*.b.example"}}},
+		{name: "auth disabled", auth: "false", want: serverOptions{host: defaultHost, port: defaultPort}},
+		{name: "auth enabled", auth: "true", apiKeyPath: "/var/lib/inference/api-key.txt", want: serverOptions{host: defaultHost, port: defaultPort, authRequired: true, apiKeyPath: "/var/lib/inference/api-key.txt"}},
+		{name: "auth enabled without API key path", auth: "true", wantErr: true},
+		{name: "invalid auth option", auth: "1", wantErr: true},
+		{name: "API key path override", apiKeyPath: "/override/api-key.txt", want: serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, apiKeyPath: "/override/api-key.txt"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -130,6 +137,8 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 			t.Setenv(logLevelEnvVar, tt.logLevel)
 			t.Setenv(enableTimestampsEnvVar, tt.enableTimestamps)
 			t.Setenv(httpCORSOriginsEnvVar, tt.corsOrigins)
+			t.Setenv(httpAuthEnvVar, tt.auth)
+			t.Setenv(apiKeyPathEnvVar, tt.apiKeyPath)
 			got, err := serverOptionsFromEnvironment()
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("serverOptionsFromEnvironment() error = %v, wantErr %v", err, tt.wantErr)
