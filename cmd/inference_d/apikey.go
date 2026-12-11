@@ -37,7 +37,9 @@ func readAPIKey(path string, logger *slog.Logger) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("opening API key file: %w", err)
 	}
-	defer file.Close()
+	defer func() {
+		_ = file.Close()
+	}()
 
 	data, err := io.ReadAll(file)
 	if err != nil {
