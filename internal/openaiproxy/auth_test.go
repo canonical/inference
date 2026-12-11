@@ -8,7 +8,7 @@ import (
 	"github.com/canonical/inference/internal/providers"
 )
 
-func TestHandlerRequiresBearerKey(t *testing.T) {
+func TestHandlerRequiresBearerToken(t *testing.T) {
 	handler := NewProxyHandler(&fakeProviders{list: []providers.Provider{}}, nil, discardLogger(), []string{"localhost"})
 	handler.RequireAPIKey("sk-secret")
 

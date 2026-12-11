@@ -31,6 +31,7 @@ const (
 	enableTimestampsEnvVar    = "LOG_TIMESTAMPS"
 	httpCORSOriginsEnvVar     = "HTTP_CORS_ALLOWED_ORIGINS"
 	httpAuthEnvVar            = "HTTP_AUTH"
+	apiKeyPathEnvVar          = "API_KEY_PATH"
 	defaultHost               = "127.0.0.1"
 	defaultPort               = 8400
 	catalogRefreshInterval    = 12 * time.Hour
@@ -75,18 +76,17 @@ func main() {
 	logger.Info("allowed request origins", "origins", options.corsOrigins)
 	handler := openaiproxy.NewProxyHandler(providerService, newUpstreamClient(), logger, options.corsOrigins)
 	if options.authRequired {
-		keyPath := apikey.DefaultPath()
-		if keyPath == "" {
-			logger.Error("API key file is not configured", "environment", apikey.PathEnvVar)
+		if options.apiKeyPath == "" {
+			logger.Error("API key file is not configured", "environment", apiKeyPathEnvVar)
 			os.Exit(1)
 		}
-		key, err := apikey.Ensure(keyPath)
+		key, err := apikey.Ensure(options.apiKeyPath)
 		if err != nil {
 			logger.Error("preparing API key", "error", err)
 			os.Exit(1)
 		}
 		handler.RequireAPIKey(key)
-		logger.Info("API authentication is enabled", "key-file", keyPath)
+		logger.Info("API authentication is enabled", "key-file", options.apiKeyPath)
 	} else {
 		logger.Warn("API authentication is disabled", "environment", httpAuthEnvVar)
 	}
@@ -257,6 +257,7 @@ type serverOptions struct {
 	logTimestamps bool
 	corsOrigins   []string
 	authRequired  bool
+	apiKeyPath    string
 }
 
 func serverOptionsFromEnvironment() (serverOptions, error) {
@@ -293,6 +294,13 @@ func serverOptionsFromEnvironment() (serverOptions, error) {
 		return serverOptions{}, fmt.Errorf("%s must be true or false", httpAuthEnvVar)
 	}
 
+	apiKeyPath := os.Getenv(apiKeyPathEnvVar)
+	if apiKeyPath == "" {
+		if common := os.Getenv("SNAP_COMMON"); common != "" {
+			apiKeyPath = filepath.Join(common, "api-key.txt")
+		}
+	}
+
 	return serverOptions{
 		host:          host,
 		port:          port,
@@ -300,6 +308,7 @@ func serverOptionsFromEnvironment() (serverOptions, error) {
 		logTimestamps: timestamps,
 		corsOrigins:   openaiproxy.ParseAllowedOrigins(os.Getenv(httpCORSOriginsEnvVar)),
 		authRequired:  authRequired,
+		apiKeyPath:    apiKeyPath,
 	}, nil
 }
 

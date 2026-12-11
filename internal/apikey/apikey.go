@@ -12,23 +12,11 @@ import (
 )
 
 const (
-	PathEnvVar = "API_KEY_FILE"
-	fileName   = "api-key.txt"
-	prefix     = "sk-" // commonly used prefix for OpenAI API keys
-	keyBytes   = 32
+	prefix   = "sk-" // commonly used prefix for OpenAI API keys
+	keyBytes = 32
 )
 
 var ErrNotFound = errors.New("API key has not been generated yet")
-
-func DefaultPath() string {
-	if path := os.Getenv(PathEnvVar); path != "" {
-		return path
-	}
-	if common := os.Getenv("SNAP_COMMON"); common != "" {
-		return filepath.Join(common, fileName)
-	}
-	return ""
-}
 
 func generate() (string, error) {
 	raw := make([]byte, keyBytes)
@@ -38,7 +26,7 @@ func generate() (string, error) {
 	return prefix + hex.EncodeToString(raw), nil
 }
 
-func Read(path string) (string, error) {
+func read(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", ErrNotFound
@@ -55,7 +43,7 @@ func Read(path string) (string, error) {
 
 // Ensure returns the key in path, creating one if the file does not exist.
 func Ensure(path string) (string, error) {
-	key, err := Read(path)
+	key, err := read(path)
 	if err == nil {
 		return key, nil
 	}

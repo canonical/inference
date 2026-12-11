@@ -17,7 +17,7 @@ func (h *ProxyHandler) handleAuth(w http.ResponseWriter, r *http.Request, logger
 	if !h.apiKeyRequired {
 		return false
 	}
-	provided, ok := bearerKey(r)
+	provided, ok := bearerToken(r)
 	if !ok || !keysEqual(provided, h.apiKey) {
 		logger.Warn("rejecting request", "reason", "client did not send a valid API key")
 		w.Header().Set("WWW-Authenticate", "Bearer")
@@ -27,7 +27,7 @@ func (h *ProxyHandler) handleAuth(w http.ResponseWriter, r *http.Request, logger
 	return false
 }
 
-func bearerKey(r *http.Request) (string, bool) {
+func bearerToken(r *http.Request) (string, bool) {
 	values := r.Header.Values("Authorization")
 	if len(values) != 1 {
 		return "", false

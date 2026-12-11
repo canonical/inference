@@ -36,7 +36,7 @@ func TestEnsureCreatesPrivateKeyOnce(t *testing.T) {
 }
 
 func TestReadMissing(t *testing.T) {
-	if _, err := Read(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, ErrNotFound) {
+	if _, err := read(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("got %v, want ErrNotFound", err)
 	}
 }
