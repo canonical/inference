@@ -76,17 +76,13 @@ func main() {
 	logger.Info("allowed request origins", "origins", options.corsOrigins)
 	handler := openaiproxy.NewProxyHandler(providerService, newUpstreamClient(), logger, options.corsOrigins)
 	if options.authRequired {
-		if options.apiKeyPath == "" {
-			logger.Error("API key file is not configured", "environment", apiKeyPathEnvVar)
-			os.Exit(1)
-		}
 		key, err := apikey.Ensure(options.apiKeyPath)
 		if err != nil {
 			logger.Error("preparing API key", "error", err)
 			os.Exit(1)
 		}
 		handler.RequireAPIKey(key)
-		logger.Info("API authentication is enabled", "key-file", options.apiKeyPath)
+		logger.Info("API authentication is enabled", "key-path", options.apiKeyPath)
 	} else {
 		logger.Warn("API authentication is disabled", "environment", httpAuthEnvVar)
 	}
@@ -295,10 +291,8 @@ func serverOptionsFromEnvironment() (serverOptions, error) {
 	}
 
 	apiKeyPath := os.Getenv(apiKeyPathEnvVar)
-	if apiKeyPath == "" {
-		if common := os.Getenv("SNAP_COMMON"); common != "" {
-			apiKeyPath = filepath.Join(common, "api-key.txt")
-		}
+	if authRequired && apiKeyPath == "" {
+		return serverOptions{}, fmt.Errorf("%s must be set when %s is true", apiKeyPathEnvVar, httpAuthEnvVar)
 	}
 
 	return serverOptions{
