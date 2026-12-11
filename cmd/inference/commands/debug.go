@@ -63,7 +63,7 @@ func (cmd *debugProvidersCommand) run(cobraCmd *cobra.Command, _ []string) error
 		return fmt.Errorf("unknown format %q", cmd.format)
 	}
 
-	providerService := providers.NewService(cmd.SnapCatalog, cmd.SnapdClient, cmd.ShareProvidersPath)
+	providerService := providers.NewService(cmd.SnapCatalog, cmd.SnapdClient, cmd.ShareProvidersPath, cmd.Storage)
 	issues, err := providerService.Issues(cobraCmd.Context())
 	if err != nil {
 		return common.FriendlySnapdError(err)

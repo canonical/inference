@@ -1,6 +1,9 @@
 package commands
 
 import (
+	"fmt"
+	"os"
+
 	"github.com/canonical/inference/cmd/inference/common"
 	"github.com/spf13/cobra"
 )
@@ -34,5 +37,26 @@ func (cmd *installCommand) install(cobraCmd *cobra.Command, name string) error {
 	if err := common.ValidateSnapName(cmd.ctx.SnapCatalog, name); err != nil {
 		return err
 	}
-	return common.InstallSnap(cobraCmd.Context(), cmd.ctx, name)
+
+	providerExists, storageErr := cmd.ctx.Storage.ProviderExists(name)
+	if storageErr != nil {
+		return fmt.Errorf("checking if provider %s exists in storage: %w", name, storageErr)
+	}
+
+	if !providerExists {
+		err := cmd.ctx.Storage.AddMissingProviders(name)
+		if err != nil {
+			return fmt.Errorf("adding %s to storage: %w", name, err)
+		}
+	}
+	if err := common.InstallSnap(cobraCmd.Context(), cmd.ctx, name); err != nil {
+		if !providerExists {
+			removeErr := cmd.ctx.Storage.RemoveProvider(name)
+			if removeErr != nil {
+				fmt.Fprintf(os.Stderr, "Failed to revert provider addition: %v\n", removeErr)
+			}
+		}
+		return err
+	}
+	return nil
 }
