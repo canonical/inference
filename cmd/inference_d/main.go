@@ -16,7 +16,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/canonical/inference/internal/apikey"
 	"github.com/canonical/inference/internal/openaiproxy"
 	"github.com/canonical/inference/internal/providers"
 	"github.com/canonical/inference/internal/snapcatalog"
@@ -76,7 +75,7 @@ func main() {
 	logger.Info("allowed request origins", "origins", options.corsOrigins)
 	handler := openaiproxy.NewProxyHandler(providerService, newUpstreamClient(), logger, options.corsOrigins)
 	if options.authRequired {
-		key, err := apikey.Ensure(options.apiKeyPath)
+		key, err := ensureAPIKey(options.apiKeyPath, logger)
 		if err != nil {
 			logger.Error("preparing API key", "error", err)
 			os.Exit(1)
