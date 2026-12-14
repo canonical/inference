@@ -16,6 +16,8 @@ import (
 
 const (
 	sharedProvidersPathEnvVar = "SHARED_PROVIDERS_PATH"
+	storageFileEnvVar         = "INFERENCE_STORAGE_FILE"
+	defaultStorageFile        = "$SNAP_DATA/storage.json"
 	httpHostEnvVar            = "HTTP_HOST"
 	httpPortEnvVar            = "HTTP_PORT"
 	defaultHTTPHost           = "127.0.0.1"
@@ -37,7 +39,7 @@ func main() {
 		SnapdClient:        snapd.NewClient(),
 		SnapCatalog:        snapcatalog.NewReader(),
 		ShareProvidersPath: shareProvidersPath(),
-		Storage:            storage.New(),
+		Storage:            storage.NewWithPath(storageFilePath()),
 		HTTPHost:           httpHost(),
 		HTTPPort:           httpPort(),
 	}
@@ -65,6 +67,13 @@ func shareProvidersPath() string {
 		return filepath.Join(snapRoot, "share/providers")
 	}
 	return ""
+}
+
+func storageFilePath() string {
+	if path := os.Getenv(storageFileEnvVar); path != "" {
+		return os.ExpandEnv(path)
+	}
+	return os.ExpandEnv(defaultStorageFile)
 }
 
 func httpHost() string {

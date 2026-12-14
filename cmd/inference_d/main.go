@@ -25,6 +25,8 @@ import (
 
 const (
 	sharedProvidersPathEnvVar = "SHARED_PROVIDERS_PATH"
+	storageFileEnvVar         = "INFERENCE_STORAGE_FILE"
+	defaultStorageFile        = "$SNAP_DATA/storage.json"
 	httpHostEnvVar            = "HTTP_HOST"
 	httpPortEnvVar            = "HTTP_PORT"
 	logLevelEnvVar            = "LOG_LEVEL"
@@ -69,7 +71,8 @@ func main() {
 	go refreshCatalogPeriodically(ctx, catalogRefreshInterval, logger)
 
 	snapdClient := snapd.NewClient()
-	providerService := providers.NewService(catalog, snapdClient, providerRoot, storage.New())
+	storageService := storage.NewWithPath(options.storagePath)
+	providerService := providers.NewService(catalog, snapdClient, providerRoot, storageService)
 	providerService.EnableStorageSync()
 
 	logger.Info("allowed request origins", "origins", options.corsOrigins)
@@ -240,6 +243,7 @@ type serverOptions struct {
 	logLevel      slog.Level
 	logTimestamps bool
 	corsOrigins   []string
+	storagePath   string
 }
 
 func serverOptionsFromEnvironment() (serverOptions, error) {
@@ -267,12 +271,18 @@ func serverOptionsFromEnvironment() (serverOptions, error) {
 
 	timestamps := os.Getenv(enableTimestampsEnvVar) == "true"
 
+	storagePath := os.Getenv(storageFileEnvVar)
+	if storagePath == "" {
+		storagePath = defaultStorageFile
+	}
+
 	return serverOptions{
 		host:          host,
 		port:          port,
 		logLevel:      level,
 		logTimestamps: timestamps,
 		corsOrigins:   openaiproxy.ParseAllowedOrigins(os.Getenv(httpCORSOriginsEnvVar)),
+		storagePath:   os.ExpandEnv(storagePath),
 	}, nil
 }
 

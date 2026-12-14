@@ -9,26 +9,12 @@ import (
 	"syscall"
 )
 
-// The file path is expanded against the snap environment when read or written.
-const (
-	filePathEnvVar  = "INFERENCE_STORAGE_FILE"
-	defaultFilePath = "$SNAP_DATA/storage.json"
-)
-
 type fileStorage struct {
 	path string
 }
 
 func newFileStorage(path string) *fileStorage {
 	return &fileStorage{path: path}
-}
-
-func getStorageFilePath() string {
-	customFilePath := os.Getenv(filePathEnvVar)
-	if customFilePath != "" {
-		return os.ExpandEnv(customFilePath)
-	}
-	return os.ExpandEnv(defaultFilePath)
 }
 
 func (s *fileStorage) GetProvider(name string) (Provider, error) {
@@ -159,42 +145,38 @@ func (s *fileStorage) RemoveProvider(name string) error {
 }
 
 func (s *fileStorage) read() (*document, error) {
-	path := os.ExpandEnv(s.path)
-
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		doc := newDocument()
 		return &doc, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading storage %s: %w", path, err)
+		return nil, fmt.Errorf("reading storage %s: %w", s.path, err)
 	}
 	var doc document
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("parsing storage %s: %w", path, err)
+		return nil, fmt.Errorf("parsing storage %s: %w", s.path, err)
 	}
 	return &doc, nil
 }
 
 func (s *fileStorage) write(doc *document) error {
-	path := os.ExpandEnv(s.path)
 	data, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encoding storage: %w", err)
 	}
 	data = append(data, '\n')
-	if err := replaceFile(path, data, 0o644); err != nil {
-		return fmt.Errorf("writing storage %s: %w", path, err)
+	if err := replaceFile(s.path, data, 0o644); err != nil {
+		return fmt.Errorf("writing storage %s: %w", s.path, err)
 	}
 	return nil
 }
 
 func (s *fileStorage) lock() (func(), error) {
-	path := os.ExpandEnv(s.path)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
 		return nil, err
 	}
-	lockFile, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	lockFile, err := os.OpenFile(s.path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
