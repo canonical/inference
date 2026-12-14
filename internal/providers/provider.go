@@ -208,11 +208,6 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 				return nil, err
 			}
 
-			// Hide disabled snaps
-			if options.InstalledOnly && state == StateDisabled {
-				continue
-			}
-
 			provider.State = state
 		}
 		if storedProvider, ok := storedProviders[provider.Name]; ok && !storedProvider.Enabled &&
@@ -276,12 +271,10 @@ func snapProviderLifecycleState(ctx context.Context, snapdClient *snapd.Client, 
 
 func snapStatusToProviderState(snapStatus string) (LifecycleState, error) {
 	switch snapStatus {
-	case snapd.StatusNotInstalled:
+	case snapd.StatusNotInstalled, snapd.SnapStatusInstalled:
 		return StateNotInstalled, nil
 	case snapd.SnapStatusActive:
 		return StateEnabled, nil
-	case snapd.SnapStatusInstalled:
-		return StateDisabled, nil
 	default:
 		return StateUnknown, fmt.Errorf("unexpected snapd status %q", snapStatus)
 	}

@@ -52,7 +52,7 @@ func TestList(t *testing.T) {
 		}
 		want := []Provider{
 			{Name: "gemma4", Backend: BackendSnap, State: StateEnabled, Connection: ConnectionNotConnected},
-			{Name: "qwen3", Backend: BackendSnap, State: StateDisabled, Connection: ConnectionNotConnected},
+			{Name: "qwen3", Backend: BackendSnap, State: StateNotInstalled, Connection: ConnectionNotConnected},
 			{Name: "smollm2", Backend: BackendSnap, State: StateNotInstalled, Connection: ConnectionNotConnected},
 		}
 		if len(got) != len(want) {
@@ -256,7 +256,7 @@ func TestSnapStatusToProviderState(t *testing.T) {
 		{
 			name:       "installed",
 			snapStatus: snapd.SnapStatusInstalled,
-			want:       StateDisabled,
+			want:       StateNotInstalled,
 		},
 		{
 			name:       "unexpected status",
