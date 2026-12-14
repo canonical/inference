@@ -173,25 +173,9 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 		return nil, err
 	}
 
-	var storedProviders map[string]storage.Provider
-	if s.storage != nil {
-		if s.syncStorage {
-			providers := make([]storage.Provider, len(connectedProviders))
-			for i, provider := range connectedProviders {
-				providers[i] = storage.Provider{Name: provider.Name, Enabled: true}
-			}
-			if err := s.storage.AddProviders(providers, true); err != nil {
-				return nil, fmt.Errorf("syncing provider storage: %w", err)
-			}
-		}
-		providers, err := s.storage.GetProviders()
-		if err != nil {
-			return nil, fmt.Errorf("reading provider storage: %w", err)
-		}
-		storedProviders = make(map[string]storage.Provider, len(providers))
-		for _, provider := range providers {
-			storedProviders[provider.Name] = provider
-		}
+	storedProviders, err := s.storedProviders(connectedProviders)
+	if err != nil {
+		return nil, err
 	}
 	// Union catalog and connected inference snap providers
 	merged := make(map[ProviderIdentity]Provider)
@@ -249,6 +233,30 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 		return result[i].Backend < result[j].Backend
 	})
 	return result, nil
+}
+
+func (s *service) storedProviders(connectedProviders []Provider) (map[string]storage.Provider, error) {
+	if s.storage == nil {
+		return nil, nil
+	}
+	if s.syncStorage {
+		missing := make([]storage.Provider, len(connectedProviders))
+		for i, provider := range connectedProviders {
+			missing[i] = storage.Provider{Name: provider.Name, Enabled: true}
+		}
+		if err := s.storage.AddProviders(missing, true); err != nil {
+			return nil, fmt.Errorf("syncing provider storage: %w", err)
+		}
+	}
+	providers, err := s.storage.GetProviders()
+	if err != nil {
+		return nil, fmt.Errorf("reading provider storage: %w", err)
+	}
+	byName := make(map[string]storage.Provider, len(providers))
+	for _, provider := range providers {
+		byName[provider.Name] = provider
+	}
+	return byName, nil
 }
 
 func snapProviderLifecycleState(ctx context.Context, snapdClient *snapd.Client, name string) (LifecycleState, error) {
