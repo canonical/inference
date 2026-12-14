@@ -9,11 +9,11 @@ import (
 
 func TestDocumentJSONContract(t *testing.T) {
 	const data = `{"providers":{"gemma4":{"enabled":true},"qwen3-8":{"enabled":false}}}`
-	var doc Document
+	var doc document
 	if err := json.Unmarshal([]byte(data), &doc); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]Provider{"gemma4": {Enabled: true}, "qwen3-8": {Enabled: false}}
+	want := map[string]providerDTO{"gemma4": {Enabled: true}, "qwen3-8": {Enabled: false}}
 	if !reflect.DeepEqual(doc.Providers, want) {
 		t.Fatalf("got %+v, want %+v", doc.Providers, want)
 	}
@@ -50,20 +50,20 @@ func TestValidateProviderName(t *testing.T) {
 }
 
 func TestAddProvider(t *testing.T) {
-	doc := Document{}
-	if err := doc.addProvider("gemma4", Provider{Enabled: true}); err != nil {
+	doc := document{}
+	if err := doc.addProvider(Provider{Name: "gemma4", Enabled: true}); err != nil {
 		t.Fatal(err)
 	}
-	if want := (map[string]Provider{"gemma4": {Enabled: true}}); !reflect.DeepEqual(doc.Providers, want) {
+	if want := (map[string]providerDTO{"gemma4": {Enabled: true}}); !reflect.DeepEqual(doc.Providers, want) {
 		t.Fatalf("got %+v, want %+v", doc.Providers, want)
 	}
-	if err := doc.addProvider("gemma4", Provider{Enabled: false}); !errors.Is(err, ErrProviderAlreadyExists) {
+	if err := doc.addProvider(Provider{Name: "gemma4", Enabled: false}); !errors.Is(err, ErrProviderAlreadyExists) {
 		t.Fatalf("got %v, want ErrProviderAlreadyExists", err)
 	}
 	if !doc.Providers["gemma4"].Enabled {
 		t.Fatal("existing provider must not be overwritten")
 	}
-	if err := doc.addProvider("../bad", Provider{}); err == nil {
+	if err := doc.addProvider(Provider{Name: "../bad"}); err == nil {
 		t.Fatal("expected error for invalid provider name")
 	}
 }

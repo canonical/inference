@@ -56,7 +56,7 @@ func (cmd *removeCommand) remove(cobraCmd *cobra.Command, name string) error {
 
 	if err := common.RemoveSnap(cobraCmd.Context(), cmd.ctx, name); err != nil {
 		if removed {
-			if addError := cmd.ctx.Storage.AddProvider(name, provider); addError != nil {
+			if addError := cmd.ctx.Storage.AddProvider(provider); addError != nil {
 				fmt.Fprintf(os.Stderr, "restoring provider %s to storage: %v\n", name, addError)
 			}
 		}

@@ -367,7 +367,7 @@ func TestListSyncsConnectedProvidersIntoStorage(t *testing.T) {
 		"a": snapd.SnapStatusActive,
 		"b": snapd.SnapStatusActive,
 	})
-	want := map[string]storage.Provider{"a": {Enabled: false}, "b": {Enabled: true}}
+	want := []storage.Provider{{Name: "a", Enabled: false}, {Name: "b", Enabled: true}}
 	storage := storage.NewWithPath(filepath.Join(t.TempDir(), "storage.json"))
 	if _, err := storage.DisableProvider("a"); err != nil {
 		t.Fatal(err)

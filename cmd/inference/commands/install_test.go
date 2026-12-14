@@ -87,7 +87,7 @@ func TestInstallAddsProviderToStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (map[string]storage.Provider{"gemma4": {Enabled: true}}); !reflect.DeepEqual(got, want) {
+	if want := ([]storage.Provider{{Name: "gemma4", Enabled: true}}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }
@@ -102,11 +102,11 @@ func TestInstallKeepsExistingProviderSetting(t *testing.T) {
 		t.Fatalf("install: %v", err)
 	}
 
-	got, err := ctx.Storage.GetProviders()
+	got, err := ctx.Storage.GetProvider("gemma4")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["gemma4"].Enabled {
+	if got.Enabled {
 		t.Fatal("install should not re-enable a disabled provider")
 	}
 }

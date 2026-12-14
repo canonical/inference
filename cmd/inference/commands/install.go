@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/canonical/inference/cmd/inference/common"
+	"github.com/canonical/inference/internal/storage"
 	"github.com/spf13/cobra"
 )
 
@@ -44,7 +45,10 @@ func (cmd *installCommand) install(cobraCmd *cobra.Command, name string) error {
 	}
 
 	if !providerExists {
-		err := cmd.ctx.Storage.AddMissingProviders(name)
+		err := cmd.ctx.Storage.AddProvider(storage.Provider{
+			Name:    name,
+			Enabled: true,
+		})
 		if err != nil {
 			return fmt.Errorf("adding %s to storage: %w", name, err)
 		}

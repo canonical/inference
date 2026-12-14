@@ -40,35 +40,35 @@ func (s *fileStorage) GetProvider(name string) (Provider, error) {
 	if !exists {
 		return Provider{}, fmt.Errorf("provider %s %w", name, ErrProviderNotFound)
 	}
-	return provider, nil
+	return provider.toProvider(name), nil
 }
 
-func (s *fileStorage) GetProviders() (map[string]Provider, error) {
+func (s *fileStorage) GetProviders() ([]Provider, error) {
 	doc, err := s.read()
 	if err != nil {
 		return nil, fmt.Errorf("reading storage: %w", err)
 	}
-	return doc.Providers, nil
+	return doc.getProviders(), nil
 }
 
 func (s *fileStorage) ProviderExists(name string) (bool, error) {
-	providers, err := s.GetProviders()
+	doc, err := s.read()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("reading storage: %w", err)
 	}
-	_, exists := providers[name]
+	_, exists := doc.Providers[name]
 	return exists, nil
 }
 
-func (s *fileStorage) AddProvider(name string, provider Provider) error {
+func (s *fileStorage) AddProvider(provider Provider) error {
 	doc, unlock, err := s.readLocked()
 	if err != nil {
 		return fmt.Errorf("reading storage: %w", err)
 	}
 	defer unlock()
 
-	if err := doc.addProvider(name, provider); err != nil {
-		return fmt.Errorf("adding provider %s: %w", name, err)
+	if err := doc.addProvider(provider); err != nil {
+		return fmt.Errorf("adding provider %s: %w", provider.Name, err)
 	}
 	if err := s.write(doc); err != nil {
 		return fmt.Errorf("writing storage: %w", err)
@@ -76,7 +76,7 @@ func (s *fileStorage) AddProvider(name string, provider Provider) error {
 	return nil
 }
 
-func (s *fileStorage) AddMissingProviders(names ...string) error {
+func (s *fileStorage) AddProviders(providers []Provider, ignoreDuplicates bool) error {
 	doc, unlock, err := s.readLocked()
 	if err != nil {
 		return fmt.Errorf("reading storage: %w", err)
@@ -84,13 +84,13 @@ func (s *fileStorage) AddMissingProviders(names ...string) error {
 	defer unlock()
 
 	changed := false
-	for _, name := range names {
-		err := doc.addProvider(name, Provider{Enabled: true})
-		if errors.Is(err, ErrProviderAlreadyExists) {
+	for _, provider := range providers {
+		err := doc.addProvider(provider)
+		if ignoreDuplicates && errors.Is(err, ErrProviderAlreadyExists) {
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("adding provider %s: %w", name, err)
+			return fmt.Errorf("adding provider %s: %w", provider.Name, err)
 		}
 		changed = true
 	}
@@ -131,9 +131,10 @@ func (s *fileStorage) setProviderState(name string, enabled bool) (changed bool,
 		return false, nil
 	}
 	if doc.Providers == nil {
-		doc.Providers = make(map[string]Provider)
+		doc.Providers = make(map[string]providerDTO)
 	}
-	doc.Providers[name] = Provider{Enabled: enabled}
+	provider.Enabled = enabled
+	doc.Providers[name] = provider
 	if err := s.write(doc); err != nil {
 		return false, err
 	}
@@ -157,7 +158,7 @@ func (s *fileStorage) RemoveProvider(name string) error {
 	return nil
 }
 
-func (s *fileStorage) read() (*Document, error) {
+func (s *fileStorage) read() (*document, error) {
 	path := os.ExpandEnv(s.path)
 
 	data, err := os.ReadFile(path)
@@ -168,14 +169,14 @@ func (s *fileStorage) read() (*Document, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading storage %s: %w", path, err)
 	}
-	var doc Document
+	var doc document
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return nil, fmt.Errorf("parsing storage %s: %w", path, err)
 	}
 	return &doc, nil
 }
 
-func (s *fileStorage) write(doc *Document) error {
+func (s *fileStorage) write(doc *document) error {
 	path := os.ExpandEnv(s.path)
 	data, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
@@ -208,7 +209,7 @@ func (s *fileStorage) lock() (func(), error) {
 }
 
 // readLocked returns the document and a function releasing the lock held until it is called.
-func (s *fileStorage) readLocked() (*Document, func(), error) {
+func (s *fileStorage) readLocked() (*document, func(), error) {
 	unlock, err := s.lock()
 	if err != nil {
 		return nil, nil, fmt.Errorf("locking storage: %w", err)

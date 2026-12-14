@@ -3,20 +3,21 @@ package storage
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 )
 
-type Document struct {
-	Providers map[string]Provider `json:"providers"`
+type document struct {
+	Providers map[string]providerDTO `json:"providers"`
 }
 
-type Provider struct {
+type providerDTO struct {
 	Enabled bool `json:"enabled"`
 }
 
-func newDocument() Document {
-	return Document{
-		Providers: make(map[string]Provider),
+func newDocument() document {
+	return document{
+		Providers: make(map[string]providerDTO),
 	}
 }
 
@@ -30,19 +31,41 @@ func validateProviderName(name string) error {
 	return nil
 }
 
-func (d *Document) addProvider(name string, provider Provider) error {
-	if err := validateProviderName(name); err != nil {
+func (d *document) addProvider(provider Provider) error {
+	if err := validateProviderName(provider.Name); err != nil {
 		return err
 	}
 
 	if d.Providers == nil {
-		d.Providers = make(map[string]Provider)
+		d.Providers = make(map[string]providerDTO)
 	}
 
-	if _, exists := d.Providers[name]; exists {
-		return fmt.Errorf("provider %s %w", name, ErrProviderAlreadyExists)
+	if _, exists := d.Providers[provider.Name]; exists {
+		return fmt.Errorf("provider %s %w", provider.Name, ErrProviderAlreadyExists)
 	}
 
-	d.Providers[name] = provider
+	d.Providers[provider.Name] = newProviderDTO(provider)
 	return nil
+}
+
+func newProviderDTO(provider Provider) providerDTO {
+	return providerDTO{
+		Enabled: provider.Enabled,
+	}
+}
+
+func (p providerDTO) toProvider(name string) Provider {
+	return Provider{
+		Name:    name,
+		Enabled: p.Enabled,
+	}
+}
+
+func (d *document) getProviders() []Provider {
+	providers := make([]Provider, 0, len(d.Providers))
+	for name, dto := range d.Providers {
+		providers = append(providers, dto.toProvider(name))
+	}
+	sort.Slice(providers, func(i, j int) bool { return providers[i].Name < providers[j].Name })
+	return providers
 }

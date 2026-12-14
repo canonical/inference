@@ -176,17 +176,21 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 	var storedProviders map[string]storage.Provider
 	if s.storage != nil {
 		if s.syncStorage {
-			names := make([]string, len(connectedProviders))
+			providers := make([]storage.Provider, len(connectedProviders))
 			for i, provider := range connectedProviders {
-				names[i] = provider.Name
+				providers[i] = storage.Provider{Name: provider.Name, Enabled: true}
 			}
-			if err := s.storage.AddMissingProviders(names...); err != nil {
+			if err := s.storage.AddProviders(providers, true); err != nil {
 				return nil, fmt.Errorf("syncing provider storage: %w", err)
 			}
 		}
-		storedProviders, err = s.storage.GetProviders()
+		providers, err := s.storage.GetProviders()
 		if err != nil {
 			return nil, fmt.Errorf("reading provider storage: %w", err)
+		}
+		storedProviders = make(map[string]storage.Provider, len(providers))
+		for _, provider := range providers {
+			storedProviders[provider.Name] = provider
 		}
 	}
 	// Union catalog and connected inference snap providers
