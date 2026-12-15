@@ -194,18 +194,28 @@ func TestRootRejectsUnknownCommand(t *testing.T) {
 func TestStorageFilePath(t *testing.T) {
 	t.Setenv("SNAP_DATA", "/snap/data")
 	for _, test := range []struct {
-		name string
-		env  string
-		want string
+		name    string
+		env     string
+		want    string
+		wantErr bool
 	}{
-		{name: "default", want: "/snap/data/storage.json"},
+		{name: "missing", wantErr: true},
 		{name: "custom", env: "/custom/storage.json", want: "/custom/storage.json"},
 		{name: "expanded custom", env: "$SNAP_DATA/custom.json", want: "/snap/data/custom.json"},
+		{name: "empty after expansion", env: "$UNSET_STORAGE_PATH", wantErr: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv(storageFileEnvVar, test.env)
-			if got := storageFilePath(); got != test.want {
-				t.Fatalf("got %q, want %q", got, test.want)
+			t.Setenv("UNSET_STORAGE_PATH", "")
+			got, err := storageFilePath()
+			if test.wantErr {
+				if err == nil || err.Error() != "INFERENCE_STORAGE_FILE must be set" {
+					t.Fatalf("got error %v, want missing storage path error", err)
+				}
+				return
+			}
+			if err != nil || got != test.want {
+				t.Fatalf("got %q, %v; want %q, nil", got, err, test.want)
 			}
 		})
 	}

@@ -143,6 +143,7 @@ Download the snap catalog and point the CLI at it with `INFERENCE_SNAPS_CATALOG`
 ```shell
 curl -LO https://canonical.github.io/inference-snaps-admin/onboarded-snaps.json
 export INFERENCE_SNAPS_CATALOG="$PWD/onboarded-snaps.json"
+export INFERENCE_STORAGE_FILE="$PWD/storage.json"
 ```
 
 Build and run:
