@@ -74,7 +74,7 @@ func (cmd *installCommand) install(cobraCmd *cobra.Command, snapName, name strin
 		if !providerExists {
 			removeErr := cmd.ctx.Storage.RemoveProvider(name)
 			if removeErr != nil {
-				fmt.Fprintf(cmd.ctx.Stderr, "Failed to revert provider addition: %v\n", removeErr)
+				_, _ = fmt.Fprintf(cmd.ctx.Stderr, "Failed to revert provider addition: %v\n", removeErr)
 			}
 		}
 		return err
