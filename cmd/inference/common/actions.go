@@ -44,19 +44,19 @@ const (
 	maxConflictRetries = 3
 )
 
-func InstallSnap(ctx context.Context, cliCtx *Context, name string) error {
-	err := runInstall(ctx, cliCtx.SnapdClient, name, cliCtx.Stdout)
+func InstallSnap(ctx context.Context, cliCtx *Context, snapName string, providerName string) error {
+	err := runInstall(ctx, cliCtx.SnapdClient, snapName, cliCtx.Stdout)
 	switch {
 	case errors.Is(err, context.Canceled):
 		return cancelledError("installation", err)
 	case errors.Is(err, snapd.ErrAccessDenied), errors.Is(err, snapd.ErrSocketUnreachable):
 		return FriendlySnapdError(err)
 	case err != nil && !errors.Is(err, snapd.ErrAlreadyInstalled):
-		return fmt.Errorf("installing %s: %w", name, err)
+		return fmt.Errorf("installing %s: %w", snapName, err)
 	}
 
 	alreadyInstalled := errors.Is(err, snapd.ErrAlreadyInstalled)
-	if err = runConnect(ctx, cliCtx.SnapdClient, name, cliCtx.Stdout); err != nil &&
+	if err = runConnect(ctx, cliCtx.SnapdClient, snapName, cliCtx.Stdout); err != nil &&
 		!errors.Is(err, snapd.ErrInterfacesUnchanged) {
 		switch {
 		case errors.Is(err, context.Canceled):
@@ -68,7 +68,7 @@ func InstallSnap(ctx context.Context, cliCtx *Context, name string) error {
 				"connecting %s:%s to %s:%s: %w",
 				inferenceSnapInstanceName(),
 				providerPlugName,
-				name,
+				snapName,
 				providerSlotName,
 				err,
 			)
@@ -76,10 +76,15 @@ func InstallSnap(ctx context.Context, cliCtx *Context, name string) error {
 	}
 
 	if alreadyInstalled {
-		_, err = fmt.Fprintf(cliCtx.Stdout, "%s is already installed\n", name)
+		_, err = fmt.Fprintf(cliCtx.Stdout, "%s is already installed\n", snapName)
 		return err
 	}
-	_, err = fmt.Fprintf(cliCtx.Stdout, "Installed %s\n", name)
+
+	if snapName != providerName {
+		_, err = fmt.Fprintf(cliCtx.Stdout, "Installed %s (%s snap)\n", providerName, snapName)
+	} else {
+		_, err = fmt.Fprintf(cliCtx.Stdout, "Installed %s\n", snapName)
+	}
 	return err
 }
 
@@ -119,21 +124,25 @@ func inferenceSnapInstanceName() string {
 	return name
 }
 
-func RemoveSnap(ctx context.Context, cliCtx *Context, name string) error {
-	err := runRemove(ctx, cliCtx.SnapdClient, name, cliCtx.Stdout)
+func RemoveSnap(ctx context.Context, cliCtx *Context, snapName string, providerName string) error {
+	err := runRemove(ctx, cliCtx.SnapdClient, snapName, cliCtx.Stdout)
 	switch {
 	case err == nil:
-		_, err = fmt.Fprintf(cliCtx.Stdout, "Removed %s\n", name)
+		if snapName != providerName {
+			_, err = fmt.Fprintf(cliCtx.Stdout, "Removed %s (%s snap)\n", providerName, snapName)
+		} else {
+			_, err = fmt.Fprintf(cliCtx.Stdout, "Removed %s\n", snapName)
+		}
 		return err
 	case errors.Is(err, snapd.ErrNotInstalled):
-		_, err = fmt.Fprintf(cliCtx.Stdout, "%q is not installed\n", name)
+		_, err = fmt.Fprintf(cliCtx.Stdout, "removing %s: snap %q is not installed\n", providerName, snapName)
 		return err
 	case errors.Is(err, context.Canceled):
 		return cancelledError("removal", err)
 	case errors.Is(err, snapd.ErrAccessDenied), errors.Is(err, snapd.ErrSocketUnreachable):
 		return FriendlySnapdError(err)
 	default:
-		return fmt.Errorf("removing %s: %w", name, err)
+		return fmt.Errorf("removing %s: %w", snapName, err)
 	}
 }
 

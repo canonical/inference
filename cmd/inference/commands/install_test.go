@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"bytes"
 	"fmt"
 	"net"
 	"net/http"
@@ -79,9 +80,14 @@ func installingSnapd(t *testing.T) http.HandlerFunc {
 
 func TestInstallAddsProviderToStorage(t *testing.T) {
 	ctx := newInstallRemoveContext(t, installingSnapd(t))
+	var stdout bytes.Buffer
+	ctx.Stdout = &stdout
 
 	if err := execute(Install(ctx), "gemma4"); err != nil {
 		t.Fatalf("install: %v", err)
+	}
+	if got, want := stdout.String(), "Installed gemma4\n"; got != want {
+		t.Fatalf("got output %q, want %q", got, want)
 	}
 
 	got, err := ctx.Storage.GetProviders()
@@ -96,9 +102,14 @@ func TestInstallAddsProviderToStorage(t *testing.T) {
 
 func TestInstallWithNameFlagStoresProviderUnderThatName(t *testing.T) {
 	ctx := newInstallRemoveContext(t, installingSnapd(t))
+	var stdout bytes.Buffer
+	ctx.Stdout = &stdout
 
 	if err := execute(Install(ctx), "gemma4", "--name", "gemma4.work"); err != nil {
 		t.Fatalf("install: %v", err)
+	}
+	if got, want := stdout.String(), "Installed gemma4.work (gemma4 snap)\n"; got != want {
+		t.Fatalf("got output %q, want %q", got, want)
 	}
 
 	got, err := ctx.Storage.GetProviders()

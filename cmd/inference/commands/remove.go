@@ -43,7 +43,8 @@ func (cmd *removeCommand) remove(cobraCmd *cobra.Command, name string) error {
 		return fmt.Errorf("reading storage: %w", err)
 	}
 
-	snapInstanceName := name
+	providerName := provider.Name
+	snapInstanceName := provider.Name
 	if provider.SnapInstanceName != nil {
 		snapInstanceName = *provider.SnapInstanceName
 	}
@@ -52,19 +53,19 @@ func (cmd *removeCommand) remove(cobraCmd *cobra.Command, name string) error {
 	if err := common.ValidateSnapName(cmd.ctx.SnapCatalog, storage.SnapName(snapInstanceName)); err != nil {
 		return err
 	}
-	err = cmd.ctx.Storage.RemoveProvider(name)
+	err = cmd.ctx.Storage.RemoveProvider(providerName)
 	if err != nil && !errors.Is(err, storage.ErrProviderNotFound) {
 		if errors.Is(err, fs.ErrPermission) {
 			return common.ErrAccessDenied
 		}
-		return fmt.Errorf("removing %s from storage: %w", name, err)
+		return fmt.Errorf("removing %s from storage: %w", providerName, err)
 	}
 	removed := err == nil
 
-	if err := common.RemoveSnap(cobraCmd.Context(), cmd.ctx, snapInstanceName); err != nil {
+	if err := common.RemoveSnap(cobraCmd.Context(), cmd.ctx, snapInstanceName, providerName); err != nil {
 		if removed {
 			if addError := cmd.ctx.Storage.AddProvider(provider); addError != nil {
-				_, _ = fmt.Fprintf(cmd.ctx.Stderr, "restoring provider %s to storage: %v\n", name, addError)
+				_, _ = fmt.Fprintf(cmd.ctx.Stderr, "restoring provider %s to storage: %v\n", providerName, addError)
 			}
 		}
 		return err

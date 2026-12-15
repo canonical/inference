@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"bytes"
 	"net/http"
 	"reflect"
 	"strings"
@@ -22,12 +23,17 @@ func TestRemoveDeletesProviderFromStorage(t *testing.T) {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 		}
 	})
+	var stdout bytes.Buffer
+	ctx.Stdout = &stdout
 	if err := ctx.Storage.UpsertProviders([]storage.PartialProvider{{Name: "gemma4"}, {Name: "other"}}); err != nil {
 		t.Fatal(err)
 	}
 
 	if err := execute(Remove(ctx), "gemma4"); err != nil {
 		t.Fatalf("remove: %v", err)
+	}
+	if got, want := stdout.String(), "Removed gemma4\n"; got != want {
+		t.Fatalf("got output %q, want %q", got, want)
 	}
 
 	got, err := ctx.Storage.GetProviders()
@@ -84,15 +90,21 @@ func TestRemoveNotInstalledSnapDeletesStaleStorageEntry(t *testing.T) {
 	ctx := newInstallRemoveContext(t, func(w http.ResponseWriter, _ *http.Request) {
 		writeSnapdError(w, "snap-not-installed")
 	})
-	if err := ctx.Storage.UpsertProviders([]storage.PartialProvider{{Name: "gemma4"}}); err != nil {
+	var stdout bytes.Buffer
+	ctx.Stdout = &stdout
+	instance := "gemma4"
+	if err := ctx.Storage.UpsertProviders([]storage.PartialProvider{{Name: "gemma4.work", SnapInstanceName: &instance}}); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := execute(Remove(ctx), "gemma4"); err != nil {
+	if err := execute(Remove(ctx), "gemma4.work"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
+	if got, want := stdout.String(), "removing gemma4.work: snap \"gemma4\" is not installed\n"; got != want {
+		t.Fatalf("got output %q, want %q", got, want)
+	}
 
-	if exists, err := ctx.Storage.ProviderExists("gemma4"); err != nil || exists {
+	if exists, err := ctx.Storage.ProviderExists("gemma4.work"); err != nil || exists {
 		t.Fatalf("ProviderExists = %t, %v; want false, nil", exists, err)
 	}
 }
@@ -137,6 +149,8 @@ func TestRemoveByProviderNameRemovesTheStoredSnapInstance(t *testing.T) {
 	} {
 		t.Run(tt.instance, func(t *testing.T) {
 			ctx := newInstallRemoveContext(t, removingSnapd(t, tt.snapPath))
+			var stdout bytes.Buffer
+			ctx.Stdout = &stdout
 			if err := ctx.Storage.UpsertProviders([]storage.PartialProvider{
 				{Name: "gemma4.work", SnapInstanceName: &tt.instance},
 				{Name: "other"},
@@ -146,6 +160,9 @@ func TestRemoveByProviderNameRemovesTheStoredSnapInstance(t *testing.T) {
 
 			if err := execute(Remove(ctx), "gemma4.work"); err != nil {
 				t.Fatalf("remove: %v", err)
+			}
+			if got, want := stdout.String(), "Removed gemma4.work ("+tt.instance+" snap)\n"; got != want {
+				t.Fatalf("got output %q, want %q", got, want)
 			}
 
 			got, err := ctx.Storage.GetProviders()

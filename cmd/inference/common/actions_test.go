@@ -358,6 +358,7 @@ func TestInstallSnap_ConnectsProviderAfterInstallation(t *testing.T) {
 		context.Background(),
 		&Context{Stdout: &stdout, SnapdClient: &snapd.Client{Socket: socket}},
 		"gemma4",
+		"work-gemma",
 	)
 	if err != nil {
 		t.Fatalf("InstallSnap: %v", err)
@@ -372,7 +373,7 @@ func TestInstallSnap_ConnectsProviderAfterInstallation(t *testing.T) {
 	if strings.Join(requests, "\n") != strings.Join(wantRequests, "\n") {
 		t.Fatalf("got requests %q, want %q", requests, wantRequests)
 	}
-	if got, want := stdout.String(), "Installed gemma4\n"; got != want {
+	if got, want := stdout.String(), "Installed work-gemma (gemma4 snap)\n"; got != want {
 		t.Fatalf("got output %q, want %q", got, want)
 	}
 }
@@ -420,6 +421,7 @@ func TestInstallSnap_ConnectsProviderWhenAlreadyInstalled(t *testing.T) {
 		context.Background(),
 		&Context{Stdout: &stdout, SnapdClient: &snapd.Client{Socket: socket}},
 		"gemma4",
+		"work-gemma",
 	)
 	if err != nil {
 		t.Fatalf("InstallSnap: %v", err)
@@ -462,6 +464,7 @@ func TestInstallSnap_AcceptsAlreadyConnectedProvider(t *testing.T) {
 	err := InstallSnap(
 		context.Background(),
 		&Context{Stdout: &stdout, SnapdClient: &snapd.Client{Socket: socket}},
+		"gemma4",
 		"gemma4",
 	)
 	if err != nil {
@@ -695,7 +698,7 @@ func TestInstallSnap_ContextCancellationHasFriendlyMessage(t *testing.T) {
 	timer := time.AfterFunc(50*time.Millisecond, cancel)
 	defer timer.Stop()
 
-	err := InstallSnap(ctx, &Context{Stdout: &bytes.Buffer{}, SnapdClient: client}, "smollm2")
+	err := InstallSnap(ctx, &Context{Stdout: &bytes.Buffer{}, SnapdClient: client}, "smollm2", "smollm2")
 	if err == nil || err.Error() != "installation cancelled" {
 		t.Fatalf("got %v, want \"installation cancelled\"", err)
 	}
@@ -750,7 +753,7 @@ func TestInstallSnap_CancellationReportsFailedAbort(t *testing.T) {
 	timer := time.AfterFunc(50*time.Millisecond, cancel)
 	defer timer.Stop()
 
-	err := InstallSnap(ctx, &Context{Stdout: &bytes.Buffer{}, SnapdClient: client}, "smollm2")
+	err := InstallSnap(ctx, &Context{Stdout: &bytes.Buffer{}, SnapdClient: client}, "smollm2", "smollm2")
 	if err == nil {
 		t.Fatal("expected an error when the abort fails")
 	}
@@ -781,7 +784,7 @@ func TestRemoveSnap_ContextCancellationHasFriendlyMessage(t *testing.T) {
 	timer := time.AfterFunc(50*time.Millisecond, cancel)
 	defer timer.Stop()
 
-	err := RemoveSnap(ctx, &Context{Stdout: &bytes.Buffer{}, SnapdClient: client}, "smollm2")
+	err := RemoveSnap(ctx, &Context{Stdout: &bytes.Buffer{}, SnapdClient: client}, "smollm2", "smollm2")
 	if err == nil || err.Error() != "removal cancelled" {
 		t.Fatalf("got %v, want \"removal cancelled\"", err)
 	}

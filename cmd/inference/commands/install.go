@@ -70,7 +70,7 @@ func (cmd *installCommand) install(cobraCmd *cobra.Command, snapName, name strin
 		}
 	}
 
-	if err := common.InstallSnap(cobraCmd.Context(), cmd.ctx, snapName); err != nil {
+	if err := common.InstallSnap(cobraCmd.Context(), cmd.ctx, snapName, name); err != nil {
 		if !providerExists {
 			removeErr := cmd.ctx.Storage.RemoveProvider(name)
 			if removeErr != nil {
