@@ -66,6 +66,42 @@ func TestHTTPPort(t *testing.T) {
 	}
 }
 
+func TestAPIAuthOptionsFromEnvironment(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		auth        string
+		keyPath     string
+		wantEnabled bool
+		wantPath    string
+		wantErr     string
+	}{
+		{name: "default"},
+		{name: "disabled", auth: "false", keyPath: "/key", wantPath: "/key"},
+		{name: "enabled", auth: "true", keyPath: "/key", wantEnabled: true, wantPath: "/key"},
+		{name: "enabled without key path", auth: "true", wantErr: "API_KEY_PATH must be set when HTTP_AUTH is true"},
+		{name: "invalid auth setting", auth: "yes", wantErr: "HTTP_AUTH must be true or false"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv(httpAuthEnvVar, test.auth)
+			t.Setenv(apiKeyPathEnvVar, test.keyPath)
+
+			enabled, keyPath, err := apiAuthOptionsFromEnvironment()
+			if test.wantErr != "" {
+				if err == nil || err.Error() != test.wantErr {
+					t.Fatalf("got error %v, want %q", err, test.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if enabled != test.wantEnabled || keyPath != test.wantPath {
+				t.Fatalf("got (%t, %q), want (%t, %q)", enabled, keyPath, test.wantEnabled, test.wantPath)
+			}
+		})
+	}
+}
+
 func TestRootIncludesCommands(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	ctx := &common.Context{Stdout: &stdout, Stderr: &stderr}
