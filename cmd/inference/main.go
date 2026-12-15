@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -10,13 +11,17 @@ import (
 	"github.com/canonical/inference/cmd/inference/common"
 	"github.com/canonical/inference/internal/snapcatalog"
 	"github.com/canonical/inference/internal/snapd"
+	"github.com/canonical/inference/internal/storage"
 	"github.com/spf13/cobra"
 )
 
 const (
 	sharedProvidersPathEnvVar = "SHARED_PROVIDERS_PATH"
+	storageFileEnvVar         = "INFERENCE_STORAGE_FILE"
 	httpHostEnvVar            = "HTTP_HOST"
 	httpPortEnvVar            = "HTTP_PORT"
+	httpAuthEnvVar            = "HTTP_AUTH"
+	apiKeyPathEnvVar          = "API_KEY_PATH"
 	defaultHTTPHost           = "127.0.0.1"
 	defaultHTTPPort           = "8400"
 
@@ -30,14 +35,29 @@ func init() {
 }
 
 func main() {
+	storagePath, err := storageFilePath()
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "reading CLI configuration: %v\n", err)
+		os.Exit(1)
+	}
+
+	httpAuth, apiKeyPath, err := apiAuthOptionsFromEnvironment()
+	if err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "reading CLI configuration: %v\n", err)
+		os.Exit(1)
+	}
+
 	ctx := &common.Context{
 		Stdout:             os.Stdout,
 		Stderr:             os.Stderr,
 		SnapdClient:        snapd.NewClient(),
 		SnapCatalog:        snapcatalog.NewReader(),
 		ShareProvidersPath: shareProvidersPath(),
+		Storage:            storage.NewWithPath(storagePath),
 		HTTPHost:           httpHost(),
 		HTTPPort:           httpPort(),
+		HTTPAuth:           httpAuth,
+		APIKeyPath:         apiKeyPath,
 	}
 
 	commandCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -65,6 +85,14 @@ func shareProvidersPath() string {
 	return ""
 }
 
+func storageFilePath() (string, error) {
+	path := os.ExpandEnv(os.Getenv(storageFileEnvVar))
+	if path == "" {
+		return "", fmt.Errorf("%s must be set", storageFileEnvVar)
+	}
+	return path, nil
+}
+
 func httpHost() string {
 	host := os.Getenv(httpHostEnvVar)
 	if host == "" || host == "0.0.0.0" {
@@ -78,6 +106,23 @@ func httpPort() string {
 		return port
 	}
 	return defaultHTTPPort
+}
+
+func apiAuthOptionsFromEnvironment() (bool, string, error) {
+	authRequired := false
+	switch os.Getenv(httpAuthEnvVar) {
+	case "", "false":
+	case "true":
+		authRequired = true
+	default:
+		return false, "", fmt.Errorf("%s must be true or false", httpAuthEnvVar)
+	}
+
+	apiKeyPath := os.Getenv(apiKeyPathEnvVar)
+	if authRequired && apiKeyPath == "" {
+		return false, "", fmt.Errorf("%s must be set when %s is true", apiKeyPathEnvVar, httpAuthEnvVar)
+	}
+	return authRequired, apiKeyPath, nil
 }
 
 func root(ctx *common.Context) *cobra.Command {
@@ -101,6 +146,8 @@ func root(ctx *common.Context) *cobra.Command {
 		commands.Info(ctx),
 		commands.Install(ctx),
 		commands.Remove(ctx),
+		commands.Enable(ctx),
+		commands.Disable(ctx),
 	)
 	addCommandGroup(cmd, debugGroupID, "Troubleshooting:",
 		commands.Debug(ctx),

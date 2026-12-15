@@ -105,7 +105,7 @@ func (cmd *statusCommand) buildStatus(ctx context.Context) (statusOutput, []prov
 }
 
 func (cmd *statusCommand) providerStatus(ctx context.Context) (map[string]string, []providers.Issue, error) {
-	providerService := providers.NewService(cmd.SnapCatalog, cmd.SnapdClient, cmd.ShareProvidersPath)
+	providerService := providers.NewService(cmd.SnapCatalog, cmd.SnapdClient, cmd.ShareProvidersPath, cmd.Storage)
 	list, err := providerService.ListInstalled(ctx)
 	if err != nil {
 		return nil, nil, common.FriendlySnapdError(err)

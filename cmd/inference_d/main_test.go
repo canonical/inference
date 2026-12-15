@@ -82,6 +82,9 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 		want             serverOptions
 		wantErr          bool
 		corsOrigins      string
+		storageFile      string
+		missingStorage   bool
+		wantErrMessage   string
 		auth             string
 		apiKeyPath       string
 	}{
@@ -122,6 +125,10 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 			enableTimestamps: "false",
 			want:             serverOptions{host: defaultHost, port: defaultPort, logLevel: slog.LevelInfo, logTimestamps: false},
 		},
+		{name: "storage file", storageFile: "/custom/storage.json", want: serverOptions{host: defaultHost, port: defaultPort, storagePath: "/custom/storage.json"}},
+		{name: "storage file expanded", storageFile: "$SNAP_DATA/custom.json", want: serverOptions{host: defaultHost, port: defaultPort, storagePath: "/snap/data/custom.json"}},
+		{name: "storage file missing", missingStorage: true, wantErr: true, wantErrMessage: "INFERENCE_STORAGE_FILE must be set"},
+		{name: "storage file empty after expansion", storageFile: "$UNSET_STORAGE_PATH", wantErr: true, wantErrMessage: "INFERENCE_STORAGE_FILE must be set"},
 		{name: "CORS origins empty", corsOrigins: " , ", want: serverOptions{host: defaultHost, port: defaultPort}},
 		{name: "CORS origins", corsOrigins: "https://a.example, *.b.example ,", want: serverOptions{host: defaultHost, port: defaultPort, corsOrigins: []string{"https://a.example", "*.b.example"}}},
 		{name: "auth disabled", auth: "false", want: serverOptions{host: defaultHost, port: defaultPort}},
@@ -132,6 +139,15 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("SNAP_DATA", "/snap/data")
+			t.Setenv("UNSET_STORAGE_PATH", "")
+			if tt.storageFile == "" && !tt.missingStorage {
+				tt.storageFile = "/snap/data/storage.json"
+			}
+			t.Setenv(storageFileEnvVar, tt.storageFile)
+			if !tt.wantErr && tt.want.storagePath == "" {
+				tt.want.storagePath = "/snap/data/storage.json"
+			}
 			t.Setenv(httpHostEnvVar, tt.host)
 			t.Setenv(httpPortEnvVar, tt.port)
 			t.Setenv(logLevelEnvVar, tt.logLevel)
@@ -142,6 +158,9 @@ func TestServerOptionsFromEnvironment(t *testing.T) {
 			got, err := serverOptionsFromEnvironment()
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("serverOptionsFromEnvironment() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.wantErrMessage != "" && (err == nil || err.Error() != tt.wantErrMessage) {
+				t.Fatalf("got error %v, want %q", err, tt.wantErrMessage)
 			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("serverOptionsFromEnvironment() = %#v, want %#v", got, tt.want)

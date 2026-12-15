@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -173,5 +174,25 @@ func TestStatusOutputJSON(t *testing.T) {
 	want := `{"services":{"proxy":"active"},"proxy":{"openai":{"base-url":"http://127.0.0.1:8080/v1"}},"health":{"gemma4":"ok","ollama":"ok","openai-work":"offline","qwen3.6":"not responsive"},"warnings":["Unable to communicate with NVIDIA GeForce RTX 4050 GPU."]}`
 	if string(got) != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestStatusOmitsDisabledProviders(t *testing.T) {
+	f := newDisabledFixture(t)
+	cmd := &statusCommand{Context: f.ctx}
+
+	health, issues, err := cmd.providerStatus(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := map[string]string{"gemma4": "ok"}; !reflect.DeepEqual(health, want) {
+		t.Fatalf("health = %v, want %v", health, want)
+	}
+	if len(issues) != 0 {
+		t.Fatalf("issues = %v, want none", issues)
+	}
+	if f.qwenRequests.Load() != 0 {
+		t.Fatalf("disabled provider was queried %d times", f.qwenRequests.Load())
 	}
 }

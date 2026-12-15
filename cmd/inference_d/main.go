@@ -20,10 +20,12 @@ import (
 	"github.com/canonical/inference/internal/providers"
 	"github.com/canonical/inference/internal/snapcatalog"
 	"github.com/canonical/inference/internal/snapd"
+	"github.com/canonical/inference/internal/storage"
 )
 
 const (
 	sharedProvidersPathEnvVar = "SHARED_PROVIDERS_PATH"
+	storageFileEnvVar         = "INFERENCE_STORAGE_FILE"
 	httpHostEnvVar            = "HTTP_HOST"
 	httpPortEnvVar            = "HTTP_PORT"
 	logLevelEnvVar            = "LOG_LEVEL"
@@ -70,7 +72,9 @@ func main() {
 	go refreshCatalogPeriodically(ctx, catalogRefreshInterval, logger)
 
 	snapdClient := snapd.NewClient()
-	providerService := providers.NewService(catalog, snapdClient, providerRoot)
+	storageService := storage.NewWithPath(options.storagePath)
+	providerService := providers.NewService(catalog, snapdClient, providerRoot, storageService)
+	providerService.EnableStorageSync()
 
 	logger.Info("allowed request origins", "origins", options.corsOrigins)
 	handler := openaiproxy.NewProxyHandler(providerService, newUpstreamClient(), logger, options.corsOrigins)
@@ -251,6 +255,7 @@ type serverOptions struct {
 	logLevel      slog.Level
 	logTimestamps bool
 	corsOrigins   []string
+	storagePath   string
 	authRequired  bool
 	apiKeyPath    string
 }
@@ -280,6 +285,11 @@ func serverOptionsFromEnvironment() (serverOptions, error) {
 
 	timestamps := os.Getenv(enableTimestampsEnvVar) == "true"
 
+	storagePath := os.ExpandEnv(os.Getenv(storageFileEnvVar))
+	if storagePath == "" {
+		return serverOptions{}, fmt.Errorf("%s must be set", storageFileEnvVar)
+	}
+
 	authRequired := false
 	switch os.Getenv(httpAuthEnvVar) {
 	case "", "false":
@@ -300,6 +310,7 @@ func serverOptionsFromEnvironment() (serverOptions, error) {
 		logLevel:      level,
 		logTimestamps: timestamps,
 		corsOrigins:   openaiproxy.ParseAllowedOrigins(os.Getenv(httpCORSOriginsEnvVar)),
+		storagePath:   storagePath,
 		authRequired:  authRequired,
 		apiKeyPath:    apiKeyPath,
 	}, nil

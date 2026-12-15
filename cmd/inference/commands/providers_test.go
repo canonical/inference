@@ -2,6 +2,8 @@ package commands
 
 import (
 	"bytes"
+	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/canonical/inference/cmd/inference/common"
@@ -29,7 +31,6 @@ func execute(cmd *cobra.Command, args ...string) error {
 func TestProviders_TableExactOutput(t *testing.T) {
 	list := []providers.Provider{
 		{Name: "gemma4", Backend: providers.BackendSnap, State: providers.StateEnabled},
-		{Name: "qwen3", Backend: providers.BackendSnap, State: providers.StateDisabled},
 	}
 	cmd := &providersCommand{}
 	got, err := cmd.outputTable(list)
@@ -38,8 +39,7 @@ func TestProviders_TableExactOutput(t *testing.T) {
 	}
 
 	want := "PROVIDER  BACKEND  ENABLED\n" +
-		"gemma4    snap     yes\n" +
-		"qwen3     snap     no\n"
+		"gemma4    snap     yes\n"
 	if got != want {
 		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
 	}
@@ -130,7 +130,7 @@ func TestProviders_OnlyInstalledProviders(t *testing.T) {
 			if err := execute(Providers(ctx), "--format="+format); err != nil {
 				t.Fatalf("Providers: %v", err)
 			}
-			for _, name := range []string{"gemma4", "qwen3"} {
+			for _, name := range []string{"gemma4"} {
 				if !bytes.Contains(stdout.Bytes(), []byte(name)) {
 					t.Fatalf("expected installed provider %q in output, got:\n%s", name, stdout.String())
 				}
@@ -165,5 +165,25 @@ func TestProviders_NoInstalledProviders(t *testing.T) {
 				t.Fatalf("stderr = %q, want %q", got, wantStderr)
 			}
 		})
+	}
+}
+
+func TestProvidersListsDisabledProviders(t *testing.T) {
+	f := newDisabledFixture(t)
+
+	if err := execute(Providers(f.ctx), "--format=json"); err != nil {
+		t.Fatal(err)
+	}
+
+	var got providersJSONOutput
+	if err := json.Unmarshal([]byte(f.stdout()), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []providerJSON{
+		{Name: "gemma4", Backend: "snap", Enabled: true},
+		{Name: "qwen3", Backend: "snap", Enabled: false},
+	}
+	if !reflect.DeepEqual(got.Providers, want) {
+		t.Fatalf("providers = %+v, want %+v", got.Providers, want)
 	}
 }

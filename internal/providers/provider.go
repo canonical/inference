@@ -9,6 +9,7 @@ import (
 
 	"github.com/canonical/inference/internal/snapcatalog"
 	"github.com/canonical/inference/internal/snapd"
+	"github.com/canonical/inference/internal/storage"
 )
 
 type ProviderBackend string
@@ -82,20 +83,33 @@ type Service interface {
 	ListInstalled(ctx context.Context) ([]Provider, error)
 	Find(ctx context.Context, name string) (Provider, error)
 	Issues(ctx context.Context) ([]Issue, error)
+	EnableStorageSync()
 }
 
 type service struct {
 	catalog            *snapcatalog.Reader
 	snapdClient        *snapd.Client
 	shareProvidersPath string
+	storage            storage.Storage
+	syncStorage        bool
 }
 
-func NewService(catalog *snapcatalog.Reader, snapdClient *snapd.Client, shareProvidersPath string) Service {
+func NewService(
+	catalog *snapcatalog.Reader,
+	snapdClient *snapd.Client,
+	shareProvidersPath string,
+	storage storage.Storage,
+) Service {
 	return &service{
 		catalog:            catalog,
 		snapdClient:        snapdClient,
 		shareProvidersPath: shareProvidersPath,
+		storage:            storage,
 	}
+}
+
+func (s *service) EnableStorageSync() {
+	s.syncStorage = true
 }
 
 func (s *service) Find(ctx context.Context, name string) (Provider, error) {
@@ -159,6 +173,10 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 		return nil, err
 	}
 
+	storedProviders, err := s.storedProviders(connectedProviders)
+	if err != nil {
+		return nil, err
+	}
 	// Union catalog and connected inference snap providers
 	merged := make(map[ProviderIdentity]Provider)
 	for _, provider := range catalogProviders {
@@ -189,7 +207,12 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 			if err != nil {
 				return nil, err
 			}
+
 			provider.State = state
+		}
+		if storedProvider, ok := storedProviders[provider.Name]; ok && !storedProvider.Enabled &&
+			provider.State != StateNotInstalled {
+			provider.State = StateDisabled
 		}
 
 		if options.InstalledOnly && !provider.Installed() {
@@ -205,6 +228,30 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 		return result[i].Backend < result[j].Backend
 	})
 	return result, nil
+}
+
+func (s *service) storedProviders(connectedProviders []Provider) (map[string]storage.Provider, error) {
+	if s.storage == nil {
+		return nil, nil
+	}
+	if s.syncStorage {
+		missing := make([]storage.Provider, len(connectedProviders))
+		for i, provider := range connectedProviders {
+			missing[i] = storage.Provider{Name: provider.Name, Enabled: true}
+		}
+		if err := s.storage.AddProviders(missing, true); err != nil {
+			return nil, fmt.Errorf("syncing provider storage: %w", err)
+		}
+	}
+	providers, err := s.storage.GetProviders()
+	if err != nil {
+		return nil, fmt.Errorf("reading provider storage: %w", err)
+	}
+	byName := make(map[string]storage.Provider, len(providers))
+	for _, provider := range providers {
+		byName[provider.Name] = provider
+	}
+	return byName, nil
 }
 
 func snapProviderLifecycleState(ctx context.Context, snapdClient *snapd.Client, name string) (LifecycleState, error) {
@@ -224,12 +271,10 @@ func snapProviderLifecycleState(ctx context.Context, snapdClient *snapd.Client, 
 
 func snapStatusToProviderState(snapStatus string) (LifecycleState, error) {
 	switch snapStatus {
-	case snapd.StatusNotInstalled:
+	case snapd.StatusNotInstalled, snapd.SnapStatusInstalled:
 		return StateNotInstalled, nil
 	case snapd.SnapStatusActive:
 		return StateEnabled, nil
-	case snapd.SnapStatusInstalled:
-		return StateDisabled, nil
 	default:
 		return StateUnknown, fmt.Errorf("unexpected snapd status %q", snapStatus)
 	}
