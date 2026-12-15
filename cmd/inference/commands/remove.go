@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 
 	"github.com/canonical/inference/cmd/inference/common"
 	"github.com/canonical/inference/internal/storage"
@@ -64,8 +63,8 @@ func (cmd *removeCommand) remove(cobraCmd *cobra.Command, name string) error {
 
 	if err := common.RemoveSnap(cobraCmd.Context(), cmd.ctx, snapInstanceName); err != nil {
 		if removed {
-			if addErr := cmd.ctx.Storage.AddProvider(provider); addErr != nil {
-				fmt.Fprintf(os.Stderr, "restoring provider %s to storage: %v\n", name, addErr)
+			if addError := cmd.ctx.Storage.AddProvider(provider); addError != nil {
+				fmt.Fprintf(cmd.ctx.Stderr, "restoring provider %s to storage: %v\n", name, addError)
 			}
 		}
 		return err

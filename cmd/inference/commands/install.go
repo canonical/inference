@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 
 	"github.com/canonical/inference/cmd/inference/common"
 	"github.com/canonical/inference/internal/storage"
@@ -75,7 +74,7 @@ func (cmd *installCommand) install(cobraCmd *cobra.Command, snapName, name strin
 		if !providerExists {
 			removeErr := cmd.ctx.Storage.RemoveProvider(name)
 			if removeErr != nil {
-				fmt.Fprintf(os.Stderr, "Failed to revert provider addition: %v\n", removeErr)
+				fmt.Fprintf(cmd.ctx.Stderr, "Failed to revert provider addition: %v\n", removeErr)
 			}
 		}
 		return err
