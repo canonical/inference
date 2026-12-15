@@ -19,7 +19,7 @@ func Install(ctx *common.Context) *cobra.Command {
 		ctx: ctx,
 	}
 	cobraCmd := &cobra.Command{
-		Use:               "install <snap>",
+		Use:               "install <provider>",
 		Short:             "Install a provider",
 		Long:              "Install the inference snap with the provided name.",
 		Args:              cobra.ExactArgs(1),
@@ -27,7 +27,7 @@ func Install(ctx *common.Context) *cobra.Command {
 		SilenceUsage:      true,
 		RunE:              cmd.run,
 	}
-	cobraCmd.Flags().StringVar(&cmd.name, "name", "", "provider name, defaults to <snap> [a-z0-9.-]")
+	cobraCmd.Flags().StringVar(&cmd.name, "name", "", "custom provider name, defaults to <provider>")
 	return cobraCmd
 }
 
