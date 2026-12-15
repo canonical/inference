@@ -3,6 +3,7 @@ package commands
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 
 	"github.com/canonical/inference/cmd/inference/common"
@@ -54,6 +55,9 @@ func (cmd *removeCommand) remove(cobraCmd *cobra.Command, name string) error {
 	}
 	err = cmd.ctx.Storage.RemoveProvider(name)
 	if err != nil && !errors.Is(err, storage.ErrProviderNotFound) {
+		if errors.Is(err, fs.ErrPermission) {
+			return common.ErrAccessDenied
+		}
 		return fmt.Errorf("removing %s from storage: %w", name, err)
 	}
 	removed := err == nil

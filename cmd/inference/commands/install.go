@@ -1,7 +1,9 @@
 package commands
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 
 	"github.com/canonical/inference/cmd/inference/common"
@@ -62,6 +64,9 @@ func (cmd *installCommand) install(cobraCmd *cobra.Command, snapName, name strin
 			Name:             name,
 			SnapInstanceName: &snapName,
 		}}); err != nil {
+			if errors.Is(err, fs.ErrPermission) {
+				return common.ErrAccessDenied
+			}
 			return fmt.Errorf("adding %s to storage: %w", name, err)
 		}
 	}
