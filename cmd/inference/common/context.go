@@ -18,4 +18,6 @@ type Context struct {
 	Verbose            bool
 	HTTPHost           string
 	HTTPPort           string
+	HTTPAuth           bool
+	APIKeyPath         string
 }

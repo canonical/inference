@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	snapctlenv "github.com/canonical/go-snapctl/env"
@@ -36,6 +38,17 @@ func TriggerModelDiscovery(ctx context.Context, cliCtx *Context) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return err
+	}
+	if cliCtx.HTTPAuth {
+		apiKey, err := os.ReadFile(cliCtx.APIKeyPath)
+		if err != nil {
+			return fmt.Errorf("reading API key from %q: %w", cliCtx.APIKeyPath, err)
+		}
+		key := strings.TrimSpace(string(apiKey))
+		if key == "" {
+			return fmt.Errorf("API key file %q is empty", cliCtx.APIKeyPath)
+		}
+		request.Header.Set("Authorization", "Bearer "+key)
 	}
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {

@@ -26,7 +26,6 @@ import (
 const (
 	sharedProvidersPathEnvVar = "SHARED_PROVIDERS_PATH"
 	storageFileEnvVar         = "INFERENCE_STORAGE_FILE"
-	defaultStorageFile        = "$SNAP_DATA/storage.json"
 	httpHostEnvVar            = "HTTP_HOST"
 	httpPortEnvVar            = "HTTP_PORT"
 	logLevelEnvVar            = "LOG_LEVEL"
@@ -286,9 +285,9 @@ func serverOptionsFromEnvironment() (serverOptions, error) {
 
 	timestamps := os.Getenv(enableTimestampsEnvVar) == "true"
 
-	storagePath := os.Getenv(storageFileEnvVar)
+	storagePath := os.ExpandEnv(os.Getenv(storageFileEnvVar))
 	if storagePath == "" {
-		storagePath = defaultStorageFile
+		return serverOptions{}, fmt.Errorf("%s must be set", storageFileEnvVar)
 	}
 
 	authRequired := false
@@ -311,7 +310,7 @@ func serverOptionsFromEnvironment() (serverOptions, error) {
 		logLevel:      level,
 		logTimestamps: timestamps,
 		corsOrigins:   openaiproxy.ParseAllowedOrigins(os.Getenv(httpCORSOriginsEnvVar)),
-		storagePath:   os.ExpandEnv(storagePath),
+		storagePath:   storagePath,
 		authRequired:  authRequired,
 		apiKeyPath:    apiKeyPath,
 	}, nil
