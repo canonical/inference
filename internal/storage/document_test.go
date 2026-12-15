@@ -2,17 +2,18 @@ package storage
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 )
 
 func TestDocumentJSONContract(t *testing.T) {
 	const data = `{"providers":{"gemma4":{"enabled":true},"qwen3-8":{"enabled":false}}}`
-	var doc Document
+	var doc document
 	if err := json.Unmarshal([]byte(data), &doc); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]Provider{"gemma4": {Enabled: true}, "qwen3-8": {Enabled: false}}
+	want := map[string]providerDTO{"gemma4": {Enabled: true}, "qwen3-8": {Enabled: false}}
 	if !reflect.DeepEqual(doc.Providers, want) {
 		t.Fatalf("got %+v, want %+v", doc.Providers, want)
 	}
@@ -50,7 +51,7 @@ func TestValidateProviderName(t *testing.T) {
 
 func TestDocumentJSONOmitsNilSnapInstanceName(t *testing.T) {
 	const data = `{"providers":{"gemma4":{"enabled":true},"qwen3.8":{"enabled":true,"snap_instance_name":"qwen3-8"}}}`
-	var doc Document
+	var doc document
 	if err := json.Unmarshal([]byte(data), &doc); err != nil {
 		t.Fatal(err)
 	}
@@ -66,6 +67,19 @@ func TestDocumentJSONOmitsNilSnapInstanceName(t *testing.T) {
 	}
 	if string(got) != data {
 		t.Fatalf("got JSON %s, want %s", got, data)
+	}
+}
+
+func TestAddProvider(t *testing.T) {
+	doc := document{}
+	if err := doc.addProvider(Provider{Name: "gemma4", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if want := (map[string]providerDTO{"gemma4": {Enabled: true}}); !reflect.DeepEqual(doc.Providers, want) {
+		t.Fatalf("got %+v, want %+v", doc.Providers, want)
+	}
+	if err := doc.addProvider(Provider{Name: "gemma4", Enabled: false}); !errors.Is(err, ErrProviderAlreadyExists) {
+		t.Fatalf("got %v, want ErrProviderAlreadyExists", err)
 	}
 }
 
@@ -108,52 +122,52 @@ func TestSnapName(t *testing.T) {
 func TestUpsertProvider(t *testing.T) {
 	ptr := func(v string) *string { return &v }
 	enabled, disabled := true, false
-	doc := Document{}
+	doc := document{}
 
 	for _, step := range []struct {
 		name        string
 		update      PartialProvider
 		wantChanged bool
-		want        Provider
+		want        providerDTO
 	}{
 		{
 			name:        "insert defaults to enabled",
 			update:      PartialProvider{Name: "gemma4"},
 			wantChanged: true,
-			want:        Provider{Enabled: true},
+			want:        providerDTO{Enabled: true},
 		},
 		{
 			name:   "nil fields leave existing entry alone",
 			update: PartialProvider{Name: "gemma4"},
-			want:   Provider{Enabled: true},
+			want:   providerDTO{Enabled: true},
 		},
 		{
 			name:        "instance name is merged",
 			update:      PartialProvider{Name: "gemma4", SnapInstanceName: ptr("gemma4")},
 			wantChanged: true,
-			want:        Provider{Enabled: true, SnapInstanceName: ptr("gemma4")},
+			want:        providerDTO{Enabled: true, SnapInstanceName: ptr("gemma4")},
 		},
 		{
 			name:   "same instance name is not a change",
 			update: PartialProvider{Name: "gemma4", SnapInstanceName: ptr("gemma4")},
-			want:   Provider{Enabled: true, SnapInstanceName: ptr("gemma4")},
+			want:   providerDTO{Enabled: true, SnapInstanceName: ptr("gemma4")},
 		},
 		{
 			name:        "explicit enabled=false is applied",
 			update:      PartialProvider{Name: "gemma4", Enabled: &disabled},
 			wantChanged: true,
-			want:        Provider{Enabled: false, SnapInstanceName: ptr("gemma4")},
+			want:        providerDTO{Enabled: false, SnapInstanceName: ptr("gemma4")},
 		},
 		{
 			name:   "nil enabled keeps disabled state",
 			update: PartialProvider{Name: "gemma4", SnapInstanceName: ptr("gemma4")},
-			want:   Provider{Enabled: false, SnapInstanceName: ptr("gemma4")},
+			want:   providerDTO{Enabled: false, SnapInstanceName: ptr("gemma4")},
 		},
 		{
 			name:        "explicit enabled=true is applied",
 			update:      PartialProvider{Name: "gemma4", Enabled: &enabled},
 			wantChanged: true,
-			want:        Provider{Enabled: true, SnapInstanceName: ptr("gemma4")},
+			want:        providerDTO{Enabled: true, SnapInstanceName: ptr("gemma4")},
 		},
 	} {
 		t.Run(step.name, func(t *testing.T) {

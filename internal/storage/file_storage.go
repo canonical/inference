@@ -9,12 +9,6 @@ import (
 	"syscall"
 )
 
-// The file path is expanded against the snap environment when read or written.
-const (
-	filePathEnvVar  = "INFERENCE_STORAGE_FILE"
-	defaultFilePath = "$SNAP_DATA/storage.json"
-)
-
 type fileStorage struct {
 	path string
 }
@@ -23,12 +17,16 @@ func newFileStorage(path string) *fileStorage {
 	return &fileStorage{path: path}
 }
 
-func getStorageFilePath() string {
-	customFilePath := os.Getenv(filePathEnvVar)
-	if customFilePath != "" {
-		return os.ExpandEnv(customFilePath)
+func (s *fileStorage) GetProvider(name string) (Provider, error) {
+	doc, err := s.read()
+	if err != nil {
+		return Provider{}, fmt.Errorf("reading storage: %w", err)
 	}
-	return os.ExpandEnv(defaultFilePath)
+	provider, exists := doc.getProvider(name)
+	if !exists {
+		return Provider{}, fmt.Errorf("provider %s %w", name, ErrProviderNotFound)
+	}
+	return provider, nil
 }
 
 func (s *fileStorage) GetProviders() (map[string]Provider, error) {
@@ -36,16 +34,46 @@ func (s *fileStorage) GetProviders() (map[string]Provider, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading storage: %w", err)
 	}
-	return doc.Providers, nil
+	return doc.getProviders(), nil
 }
 
 func (s *fileStorage) ProviderExists(name string) (bool, error) {
-	providers, err := s.GetProviders()
+	doc, err := s.read()
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("reading storage: %w", err)
 	}
-	_, exists := providers[name]
+	_, exists := doc.Providers[name]
 	return exists, nil
+}
+
+func (s *fileStorage) AddProvider(provider Provider) error {
+	return s.AddProviders([]Provider{provider}, false)
+}
+
+func (s *fileStorage) AddProviders(providers []Provider, ignoreDuplicates bool) error {
+	doc, unlock, err := s.readLocked()
+	if err != nil {
+		return fmt.Errorf("reading storage: %w", err)
+	}
+	defer unlock()
+
+	changed := false
+	for _, provider := range providers {
+		err := doc.addProvider(provider)
+		if ignoreDuplicates && errors.Is(err, ErrProviderAlreadyExists) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("adding provider %s: %w", provider.Name, err)
+		}
+		changed = true
+	}
+	if changed {
+		if err := s.write(doc); err != nil {
+			return fmt.Errorf("writing storage: %w", err)
+		}
+	}
+	return nil
 }
 
 func (s *fileStorage) UpsertProviders(updates []PartialProvider) error {
@@ -100,7 +128,7 @@ func (s *fileStorage) setProviderState(name string, enabled bool) (changed bool,
 		return false, nil
 	}
 	if doc.Providers == nil {
-		doc.Providers = make(map[string]Provider)
+		doc.Providers = make(map[string]providerDTO)
 	}
 	provider.Enabled = enabled
 	doc.Providers[name] = provider
@@ -127,43 +155,39 @@ func (s *fileStorage) RemoveProvider(name string) error {
 	return nil
 }
 
-func (s *fileStorage) read() (*Document, error) {
-	path := os.ExpandEnv(s.path)
-
-	data, err := os.ReadFile(path)
+func (s *fileStorage) read() (*document, error) {
+	data, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		doc := newDocument()
 		return &doc, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading storage %s: %w", path, err)
+		return nil, fmt.Errorf("reading storage %s: %w", s.path, err)
 	}
-	var doc Document
+	var doc document
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("parsing storage %s: %w", path, err)
+		return nil, fmt.Errorf("parsing storage %s: %w", s.path, err)
 	}
 	return &doc, nil
 }
 
-func (s *fileStorage) write(doc *Document) error {
-	path := os.ExpandEnv(s.path)
+func (s *fileStorage) write(doc *document) error {
 	data, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encoding storage: %w", err)
 	}
 	data = append(data, '\n')
-	if err := replaceFile(path, data, 0o644); err != nil {
-		return fmt.Errorf("writing storage %s: %w", path, err)
+	if err := replaceFile(s.path, data, 0o644); err != nil {
+		return fmt.Errorf("writing storage %s: %w", s.path, err)
 	}
 	return nil
 }
 
 func (s *fileStorage) lock() (func(), error) {
-	path := os.ExpandEnv(s.path)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
 		return nil, err
 	}
-	lockFile, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	lockFile, err := os.OpenFile(s.path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +202,7 @@ func (s *fileStorage) lock() (func(), error) {
 }
 
 // readLocked returns the document and a function releasing the lock held until it is called.
-func (s *fileStorage) readLocked() (*Document, func(), error) {
+func (s *fileStorage) readLocked() (*document, func(), error) {
 	unlock, err := s.lock()
 	if err != nil {
 		return nil, nil, fmt.Errorf("locking storage: %w", err)

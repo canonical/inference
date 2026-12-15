@@ -8,22 +8,16 @@ import (
 	"strings"
 )
 
-type Document struct {
-	Providers map[string]Provider `json:"providers"`
+type document struct {
+	Providers map[string]providerDTO `json:"providers"`
 }
 
-type Provider struct {
+type providerDTO struct {
 	Enabled          bool    `json:"enabled"`
 	SnapInstanceName *string `json:"snap_instance_name,omitempty"`
 }
 
-type PartialProvider struct {
-	Name             string
-	Enabled          *bool
-	SnapInstanceName *string
-}
-
-func (p Provider) merge(update PartialProvider) Provider {
+func (p providerDTO) merge(update PartialProvider) providerDTO {
 	if update.Enabled != nil {
 		p.Enabled = *update.Enabled
 	}
@@ -33,8 +27,8 @@ func (p Provider) merge(update PartialProvider) Provider {
 	return p
 }
 
-func (p PartialProvider) newProvider() Provider {
-	return Provider{Enabled: true}.merge(p)
+func (p PartialProvider) newProvider() providerDTO {
+	return providerDTO{Enabled: true}.merge(p)
 }
 
 var nameCharacters = regexp.MustCompile(`^[a-z0-9.-]+$`)
@@ -51,9 +45,9 @@ func SnapName(snapInstanceName string) string {
 	return name
 }
 
-func newDocument() Document {
-	return Document{
-		Providers: make(map[string]Provider),
+func newDocument() document {
+	return document{
+		Providers: make(map[string]providerDTO),
 	}
 }
 
@@ -67,13 +61,13 @@ func validateProviderName(name string) error {
 	return nil
 }
 
-func (d *Document) upsertProvider(update PartialProvider) (changed bool, err error) {
+func (d *document) upsertProvider(update PartialProvider) (changed bool, err error) {
 	if err := validateProviderName(update.Name); err != nil {
 		return false, err
 	}
 
 	if d.Providers == nil {
-		d.Providers = make(map[string]Provider)
+		d.Providers = make(map[string]providerDTO)
 	}
 
 	existing, exists := d.Providers[update.Name]
@@ -88,4 +82,39 @@ func (d *Document) upsertProvider(update PartialProvider) (changed bool, err err
 	}
 	d.Providers[update.Name] = merged
 	return true, nil
+}
+
+func (d *document) addProvider(provider Provider) error {
+	if err := validateProviderName(provider.Name); err != nil {
+		return err
+	}
+	if d.Providers == nil {
+		d.Providers = make(map[string]providerDTO)
+	}
+	if _, exists := d.Providers[provider.Name]; exists {
+		return fmt.Errorf("provider %s %w", provider.Name, ErrProviderAlreadyExists)
+	}
+	d.Providers[provider.Name] = providerDTO{
+		Enabled:          provider.Enabled,
+		SnapInstanceName: provider.SnapInstanceName,
+	}
+	return nil
+}
+
+func (d *document) getProvider(name string) (Provider, bool) {
+	dto, exists := d.Providers[name]
+	return Provider{
+		Name:             name,
+		Enabled:          dto.Enabled,
+		SnapInstanceName: dto.SnapInstanceName,
+	}, exists
+}
+
+func (d *document) getProviders() map[string]Provider {
+	providers := make(map[string]Provider, len(d.Providers))
+	for name := range d.Providers {
+		provider, _ := d.getProvider(name)
+		providers[name] = provider
+	}
+	return providers
 }

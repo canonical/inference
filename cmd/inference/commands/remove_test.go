@@ -34,7 +34,7 @@ func TestRemoveDeletesProviderFromStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (map[string]storage.Provider{"other": {Enabled: true}}); !reflect.DeepEqual(got, want) {
+	if want := (map[string]storage.Provider{"other": {Name: "other", Enabled: true}}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }
@@ -63,6 +63,20 @@ func TestRemoveBySnapNameOfARenamedProviderFails(t *testing.T) {
 	}
 	if exists, _ := ctx.Storage.ProviderExists("gemma4.work"); !exists {
 		t.Fatal("the storage entry must be kept")
+	}
+}
+
+func TestRemoveFailureWithoutStorageEntryDoesNotAddProvider(t *testing.T) {
+	ctx := newInstallRemoveContext(t, func(w http.ResponseWriter, _ *http.Request) {
+		writeSnapdError(w, "unexpected-error")
+	})
+
+	if err := execute(Remove(ctx), "gemma4"); err == nil {
+		t.Fatal("expected remove error")
+	}
+
+	if exists, err := ctx.Storage.ProviderExists("gemma4"); err != nil || exists {
+		t.Fatalf("ProviderExists = %t, %v; want false, nil", exists, err)
 	}
 }
 
@@ -138,7 +152,7 @@ func TestRemoveByProviderNameRemovesTheStoredSnapInstance(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := (map[string]storage.Provider{"other": {Enabled: true}}); !reflect.DeepEqual(got, want) {
+			if want := (map[string]storage.Provider{"other": {Name: "other", Enabled: true}}); !reflect.DeepEqual(got, want) {
 				t.Fatalf("got %+v, want %+v", got, want)
 			}
 		})

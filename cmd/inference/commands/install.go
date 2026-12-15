@@ -2,6 +2,7 @@ package commands
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/canonical/inference/cmd/inference/common"
 	"github.com/canonical/inference/internal/storage"
@@ -50,32 +51,60 @@ func (cmd *installCommand) install(cobraCmd *cobra.Command, snapName, name strin
 	if err := cmd.checkNameAvailable(snapName, name); err != nil {
 		return err
 	}
+
+	providerExists, err := cmd.ctx.Storage.ProviderExists(name)
+	if err != nil {
+		return fmt.Errorf("checking if provider %s exists in storage: %w", name, err)
+	}
+
+	if !providerExists {
+		if err := cmd.ctx.Storage.UpsertProviders([]storage.PartialProvider{{
+			Name:             name,
+			SnapInstanceName: &snapName,
+		}}); err != nil {
+			return fmt.Errorf("adding %s to storage: %w", name, err)
+		}
+	}
+
 	if err := common.InstallSnap(cobraCmd.Context(), cmd.ctx, snapName); err != nil {
+		if !providerExists {
+			removeErr := cmd.ctx.Storage.RemoveProvider(name)
+			if removeErr != nil {
+				fmt.Fprintf(os.Stderr, "Failed to revert provider addition: %v\n", removeErr)
+			}
+		}
 		return err
 	}
-	if err := cmd.ctx.Storage.UpsertProviders([]storage.PartialProvider{{
-		Name:             name,
-		SnapInstanceName: &snapName,
-	}}); err != nil {
-		return fmt.Errorf("adding %s to storage: %w", name, err)
+
+	if providerExists {
+		if err := cmd.ctx.Storage.UpsertProviders([]storage.PartialProvider{{
+			Name:             name,
+			SnapInstanceName: &snapName,
+		}}); err != nil {
+			return fmt.Errorf("updating %s in storage: %w", name, err)
+		}
 	}
 	return nil
 }
 
 func (cmd *installCommand) checkNameAvailable(snapInstanceName, name string) error {
-	exists, err := cmd.ctx.Storage.ProviderExists(name)
-	if err != nil {
-		return fmt.Errorf("reading storage: %w", err)
-	}
-	if exists {
-		return fmt.Errorf("provider name %q is already in use", name)
-	}
-
 	providers, err := cmd.ctx.Storage.GetProviders()
 	if err != nil {
 		return fmt.Errorf("reading storage: %w", err)
 	}
+	if provider, exists := providers[name]; exists {
+		if provider.SnapInstanceName != nil && *provider.SnapInstanceName != snapInstanceName {
+			return fmt.Errorf("provider name %q is already in use", name)
+		}
+		if provider.SnapInstanceName == nil && name != snapInstanceName {
+			return fmt.Errorf("provider name %q is already in use", name)
+		}
+	}
+
 	for existingName, provider := range providers {
+		if existingName == name {
+			continue
+		}
 		legacyEntry := provider.SnapInstanceName == nil && existingName == snapInstanceName
 		if legacyEntry || (provider.SnapInstanceName != nil && *provider.SnapInstanceName == snapInstanceName) {
 			return fmt.Errorf("%s is already installed as provider %q", snapInstanceName, existingName)

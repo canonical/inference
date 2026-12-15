@@ -154,3 +154,23 @@ func TestRootRejectsUnknownCommand(t *testing.T) {
 		})
 	}
 }
+
+func TestStorageFilePath(t *testing.T) {
+	t.Setenv("SNAP_DATA", "/snap/data")
+	for _, test := range []struct {
+		name string
+		env  string
+		want string
+	}{
+		{name: "default", want: "/snap/data/storage.json"},
+		{name: "custom", env: "/custom/storage.json", want: "/custom/storage.json"},
+		{name: "expanded custom", env: "$SNAP_DATA/custom.json", want: "/snap/data/custom.json"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv(storageFileEnvVar, test.env)
+			if got := storageFilePath(); got != test.want {
+				t.Fatalf("got %q, want %q", got, test.want)
+			}
+		})
+	}
+}

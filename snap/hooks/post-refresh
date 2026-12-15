@@ -13,4 +13,8 @@ if ! snapctl get -d http | grep -q '"cors-allowed-origins"'; then
     snapctl set http.cors-allowed-origins="localhost,*.localhost,127.0.0.1,[::1]"
 fi
 
+if [ -z "$(snapctl get http.auth)" ]; then
+    snapctl set http.auth="false"
+fi
+
 cp "$SNAP/onboarded-snaps.json" "$SNAP_COMMON/onboarded-snaps.json"

@@ -3,6 +3,7 @@ package commands
 import (
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/canonical/inference/cmd/inference/common"
 	"github.com/canonical/inference/internal/storage"
@@ -51,11 +52,19 @@ func (cmd *removeCommand) remove(cobraCmd *cobra.Command, name string) error {
 	if err := common.ValidateSnapName(cmd.ctx.SnapCatalog, storage.SnapName(snapInstanceName)); err != nil {
 		return err
 	}
-	if err := common.RemoveSnap(cobraCmd.Context(), cmd.ctx, snapInstanceName); err != nil {
-		return err
-	}
-	if err := cmd.ctx.Storage.RemoveProvider(name); err != nil && !errors.Is(err, storage.ErrProviderNotFound) {
+	err = cmd.ctx.Storage.RemoveProvider(name)
+	if err != nil && !errors.Is(err, storage.ErrProviderNotFound) {
 		return fmt.Errorf("removing %s from storage: %w", name, err)
+	}
+	removed := err == nil
+
+	if err := common.RemoveSnap(cobraCmd.Context(), cmd.ctx, snapInstanceName); err != nil {
+		if removed {
+			if addErr := cmd.ctx.Storage.AddProvider(provider); addErr != nil {
+				fmt.Fprintf(os.Stderr, "restoring provider %s to storage: %v\n", name, addErr)
+			}
+		}
+		return err
 	}
 	return nil
 }

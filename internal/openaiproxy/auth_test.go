@@ -1,0 +1,50 @@
+package openaiproxy
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/canonical/inference/internal/providers"
+)
+
+func TestHandlerRequiresBearerToken(t *testing.T) {
+	handler := NewProxyHandler(&fakeProviders{list: []providers.Provider{}}, nil, discardLogger(), []string{"localhost"})
+	handler.RequireAPIKey("sk-secret")
+
+	tests := []struct {
+		name   string
+		method string
+		header []string
+		origin string
+		want   int
+	}{
+		{name: "no header", method: http.MethodGet, want: http.StatusUnauthorized},
+		{name: "wrong key", method: http.MethodGet, header: []string{"Bearer sk-wrong"}, want: http.StatusUnauthorized},
+		{name: "basic scheme", method: http.MethodGet, header: []string{"Basic sk-secret"}, want: http.StatusUnauthorized},
+		{name: "duplicate headers", method: http.MethodGet, header: []string{"Bearer sk-secret", "Bearer sk-secret"}, want: http.StatusUnauthorized},
+		{name: "valid", method: http.MethodGet, header: []string{"Bearer sk-secret"}, want: http.StatusOK},
+		{name: "lowercase scheme", method: http.MethodGet, header: []string{"bearer sk-secret"}, want: http.StatusOK},
+		{name: "unauthenticated preflight", method: http.MethodOptions, origin: "http://localhost:3000", want: http.StatusNoContent},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(test.method, "/v1/models", nil)
+			for _, value := range test.header {
+				request.Header.Add("Authorization", value)
+			}
+			if test.origin != "" {
+				request.Header.Set("Origin", test.origin)
+				request.Header.Set("Access-Control-Request-Method", http.MethodGet)
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != test.want {
+				t.Fatalf("got status %d, want %d: %s", response.Code, test.want, response.Body.String())
+			}
+			if test.want == http.StatusUnauthorized && response.Header().Get("WWW-Authenticate") == "" {
+				t.Error("missing WWW-Authenticate header")
+			}
+		})
+	}
+}

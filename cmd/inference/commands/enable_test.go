@@ -108,11 +108,11 @@ func TestEnableDisabledProvider(t *testing.T) {
 	if err := execute(Enable(f.ctx), "gemma4"); err != nil {
 		t.Fatalf("enable: %v", err)
 	}
-	providers, err := f.storage.GetProviders()
+	provider, err := f.storage.GetProvider("gemma4")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !providers["gemma4"].Enabled {
+	if !provider.Enabled {
 		t.Fatal("gemma4 should be enabled in the storage")
 	}
 	if got, want := f.stdout(), "Enabled gemma4\n"; got != want {
@@ -167,11 +167,11 @@ func TestEnableSkipsDiscoveryWhenServiceIsInactive(t *testing.T) {
 	if f.discovered.Load() != 0 {
 		t.Fatalf("model discovery triggered %d times, want 0", f.discovered.Load())
 	}
-	providers, err := f.storage.GetProviders()
+	provider, err := f.storage.GetProvider("gemma4")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !providers["gemma4"].Enabled {
+	if !provider.Enabled {
 		t.Fatal("storage should still be updated")
 	}
 }
@@ -192,11 +192,11 @@ func TestEnableWarnsWhenDiscoveryFails(t *testing.T) {
 	if !strings.Contains(f.stderr(), "warning: triggering model discovery failed") {
 		t.Fatalf("stderr = %q, want model discovery warning", f.stderr())
 	}
-	providers, err := f.storage.GetProviders()
+	provider, err := f.storage.GetProvider("gemma4")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !providers["gemma4"].Enabled {
+	if !provider.Enabled {
 		t.Fatal("storage should still be updated")
 	}
 }
@@ -252,7 +252,7 @@ func TestEnableByProviderNameDifferentFromSnapName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]storage.Provider{"gemma4.work": {Enabled: true, SnapInstanceName: &instance}}
+	want := map[string]storage.Provider{"gemma4.work": {Name: "gemma4.work", Enabled: true, SnapInstanceName: &instance}}
 	if !reflect.DeepEqual(providers, want) {
 		t.Fatalf("got %+v, want %+v", providers, want)
 	}

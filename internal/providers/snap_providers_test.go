@@ -32,7 +32,7 @@ func TestListUsesStoredNameForConnectedSnap(t *testing.T) {
 	client, _ := snapd.NewFakeServer(t, map[string]string{"qwen3-8": snapd.SnapStatusActive})
 	store := newStoreWith(t, storage.PartialProvider{Name: "qwen3.8", SnapInstanceName: ptr("qwen3-8")})
 
-	got, err := newService(catalog, client, root, store).List(context.Background())
+	got, err := NewService(catalog, client, root, store).List(context.Background())
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -56,7 +56,7 @@ func TestListUsesStoredNameForSnapThatIsNotConnected(t *testing.T) {
 	client, _ := snapd.NewFakeServer(t, map[string]string{"qwen3-8": snapd.SnapStatusActive})
 	store := newStoreWith(t, storage.PartialProvider{Name: "qwen3.8", SnapInstanceName: ptr("qwen3-8")})
 
-	got, err := newService(catalog, client, "", store).List(context.Background())
+	got, err := NewService(catalog, client, "", store).List(context.Background())
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestListAppliesStoredEnabledStateByProviderName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := newService(catalog, client, "", store).Find(context.Background(), "qwen3.8")
+	got, err := NewService(catalog, client, "", store).Find(context.Background(), "qwen3.8")
 	if err != nil {
 		t.Fatalf("Find: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestListMatchesCatalogBySnapNameOfParallelInstance(t *testing.T) {
 	client, _ := snapd.NewFakeServer(t, map[string]string{"qwen3-8_gpu": snapd.SnapStatusActive})
 	store := newStoreWith(t, storage.PartialProvider{Name: "qwen3.8-gpu", SnapInstanceName: ptr("qwen3-8_gpu")})
 
-	got, err := newService(catalog, client, "", store).List(context.Background())
+	got, err := NewService(catalog, client, "", store).List(context.Background())
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -112,7 +112,7 @@ func TestListKeepsCatalogEntryAvailableWhenSnapIsNotInstalledUnderAnotherName(t 
 	catalog := snapcatalog.WriteFakeCatalog(t, qwenCatalog)
 	client, _ := snapd.NewFakeServer(t, map[string]string{})
 
-	got, err := newService(catalog, client, "", newStoreWith(t)).List(context.Background())
+	got, err := NewService(catalog, client, "", newStoreWith(t)).List(context.Background())
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestListFindsProviderOnlyByStoredName(t *testing.T) {
 	catalog := snapcatalog.WriteFakeCatalog(t, qwenCatalog)
 	client, _ := snapd.NewFakeServer(t, map[string]string{"qwen3-8": snapd.SnapStatusActive})
 	store := newStoreWith(t, storage.PartialProvider{Name: "qwen3.8", SnapInstanceName: ptr("qwen3-8")})
-	service := newService(catalog, client, "", store)
+	service := NewService(catalog, client, "", store)
 
 	if _, err := service.Find(context.Background(), "qwen3.8"); err != nil {
 		t.Fatalf("Find(qwen3.8): %v", err)
@@ -145,7 +145,7 @@ func TestListFriendlyNameEqualToAnotherCatalogSnapKeepsTheInstalledProvider(t *t
 	client, _ := snapd.NewFakeServer(t, map[string]string{"qwen3-8": snapd.SnapStatusActive})
 	store := newStoreWith(t, storage.PartialProvider{Name: "gemma4", SnapInstanceName: ptr("qwen3-8")})
 
-	got, err := newService(catalog, client, "", store).List(context.Background())
+	got, err := NewService(catalog, client, "", store).List(context.Background())
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
