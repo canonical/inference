@@ -35,14 +35,14 @@ func (cmd *removeCommand) run(cobraCmd *cobra.Command, args []string) error {
 }
 
 func (cmd *removeCommand) remove(cobraCmd *cobra.Command, name string) error {
-	providers, err := cmd.ctx.Storage.GetProviders()
+	provider, err := cmd.ctx.Storage.GetProvider(name)
 	if err != nil {
+		if errors.Is(err, storage.ErrProviderNotFound) {
+			return fmt.Errorf("provider %s %w", name, storage.ErrProviderNotFound)
+		}
 		return fmt.Errorf("reading storage: %w", err)
 	}
-	provider, ok := providers[name]
-	if !ok {
-		return fmt.Errorf("provider %s %w", name, storage.ErrProviderNotFound)
-	}
+
 	snapInstanceName := name
 	if provider.SnapInstanceName != nil {
 		snapInstanceName = *provider.SnapInstanceName
