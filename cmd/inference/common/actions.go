@@ -56,6 +56,12 @@ func InstallSnap(ctx context.Context, cliCtx *Context, name string) error {
 	}
 
 	alreadyInstalled := errors.Is(err, snapd.ErrAlreadyInstalled)
+	if alreadyInstalled {
+		if err := verifySnapEnabled(ctx, cliCtx.SnapdClient, name); err != nil {
+			return err
+		}
+	}
+
 	if err = runConnect(ctx, cliCtx.SnapdClient, name, cliCtx.Stdout); err != nil &&
 		!errors.Is(err, snapd.ErrInterfacesUnchanged) {
 		switch {
@@ -81,6 +87,22 @@ func InstallSnap(ctx context.Context, cliCtx *Context, name string) error {
 	}
 	_, err = fmt.Fprintf(cliCtx.Stdout, "Installed %s\n", name)
 	return err
+}
+
+func verifySnapEnabled(ctx context.Context, client *snapd.Client, name string) error {
+	status, err := client.Status(ctx, name)
+	switch {
+	case errors.Is(err, context.Canceled):
+		return cancelledError("installation", err)
+	case errors.Is(err, snapd.ErrAccessDenied), errors.Is(err, snapd.ErrSocketUnreachable):
+		return FriendlySnapdError(err)
+	case err != nil:
+		return fmt.Errorf("checking status of %s: %w", name, err)
+	case status == snapd.SnapStatusInstalled:
+		return fmt.Errorf("snap %q is disabled\n\nHint: Run \"sudo snap enable %s\", then try again", name, name)
+	default:
+		return nil
+	}
 }
 
 func runInstall(ctx context.Context, client *snapd.Client, snapName string, w io.Writer) error {

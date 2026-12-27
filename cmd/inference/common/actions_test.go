@@ -406,6 +406,8 @@ func TestInstallSnap_ConnectsProviderWhenAlreadyInstalled(t *testing.T) {
 				"message":"snap \"gemma4\" is already installed",
 				"kind":"snap-already-installed"
 			}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v2/snaps/gemma4":
+			_, _ = fmt.Fprint(w, `{"type":"sync","status":"OK","result":{"name":"gemma4","status":"active"}}`)
 		case r.Method == http.MethodPost && r.URL.Path == "/v2/interfaces":
 			writeAsyncAccepted(w, "connect")
 		case r.Method == http.MethodGet && r.URL.Path == "/v2/changes/connect":
@@ -427,6 +429,7 @@ func TestInstallSnap_ConnectsProviderWhenAlreadyInstalled(t *testing.T) {
 
 	wantRequests := []string{
 		"POST /v2/snaps/gemma4",
+		"GET /v2/snaps/gemma4",
 		"POST /v2/interfaces",
 		"GET /v2/changes/connect",
 	}
@@ -447,6 +450,8 @@ func TestInstallSnap_AcceptsAlreadyConnectedProvider(t *testing.T) {
 				"message":"snap \"gemma4\" is already installed",
 				"kind":"snap-already-installed"
 			}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v2/snaps/gemma4":
+			_, _ = fmt.Fprint(w, `{"type":"sync","status":"OK","result":{"name":"gemma4","status":"active"}}`)
 		case r.Method == http.MethodPost && r.URL.Path == "/v2/interfaces":
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = fmt.Fprint(w, `{"type":"error","status":"Bad Request","status-code":400,"result":{
@@ -469,6 +474,45 @@ func TestInstallSnap_AcceptsAlreadyConnectedProvider(t *testing.T) {
 	}
 	if got, want := stdout.String(), "gemma4 is already installed\n"; got != want {
 		t.Fatalf("got output %q, want %q", got, want)
+	}
+}
+
+func TestInstallSnap_RejectsDisabledSnap(t *testing.T) {
+	socket := newUnixServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/v2/snaps/smollm2":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = fmt.Fprint(w, `{"type":"error","status":"Bad Request","status-code":400,"result":{
+				"message":"snap \"smollm2\" is already installed",
+				"kind":"snap-already-installed"
+			}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v2/snaps/smollm2":
+			_, _ = fmt.Fprint(w, `{"type":"sync","status":"OK","result":{"name":"smollm2","status":"installed"}}`)
+		case r.Method == http.MethodPost && r.URL.Path == "/v2/interfaces":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = fmt.Fprint(w, `{"type":"error","status":"Bad Request","status-code":400,"result":{
+				"message":"snap \"smollm2\" has no slot named \"provider\""
+			}}`)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+	})
+
+	var stdout bytes.Buffer
+	err := InstallSnap(
+		context.Background(),
+		&Context{Stdout: &stdout, SnapdClient: &snapd.Client{Socket: socket}},
+		"smollm2",
+	)
+	if err == nil {
+		t.Fatal("expected an error for a disabled snap")
+	}
+	want := "snap \"smollm2\" is disabled\n\nHint: Run \"sudo snap enable smollm2\", then try again"
+	if err.Error() != want {
+		t.Fatalf("got error %q, want %q", err, want)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("got output %q, want none", stdout.String())
 	}
 }
 
