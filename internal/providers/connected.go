@@ -78,9 +78,14 @@ func readConnectedProvider(directory string) (connectedProvider, error) {
 		return connectedProvider{}, fmt.Errorf("cannot read %s: %w", envPath, err)
 	}
 
-	name := values["SNAP_NAME"]
-	if name == "" {
+	snapName := values["SNAP_NAME"]
+	if snapName == "" {
 		return connectedProvider{}, fmt.Errorf("missing SNAP_NAME in %s", envPath)
+	}
+	// Parallel installs share the snap name, only the instance name is unique
+	name := values["SNAP_INSTANCE_NAME"]
+	if name == "" {
+		name = snapName
 	}
 	baseURL := values["OPENAI_BASE_URL"]
 	if baseURL == "" {
@@ -93,6 +98,7 @@ func readConnectedProvider(directory string) (connectedProvider, error) {
 	return connectedProvider{
 		Provider: Provider{
 			Name:       name,
+			SnapName:   snapName,
 			Backend:    BackendSnap,
 			State:      StateUnknown,
 			Connection: ConnectionConnected,

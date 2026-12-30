@@ -19,6 +19,7 @@ func CatalogSnapProviders(catalog *snapcatalog.Reader) ([]Provider, error) {
 	for i, entry := range entries {
 		result[i] = Provider{
 			Name:       entry.SnapName,
+			SnapName:   entry.SnapName,
 			Backend:    BackendSnap,
 			State:      StateUnknown,
 			Connection: ConnectionNotConnected,

@@ -38,6 +38,7 @@ func TestConnectedSnapProviders(t *testing.T) {
 	}
 	want := Provider{
 		Name:       "custom",
+		SnapName:   "custom",
 		Backend:    BackendSnap,
 		State:      StateUnknown,
 		Connection: ConnectionConnected,
@@ -143,7 +144,7 @@ func TestConnectedSnapProvidersDoesNotLeakCredentialsInIssues(t *testing.T) {
 	}
 }
 
-func TestConnectedSnapProvidersIgnoresSnapInstanceName(t *testing.T) {
+func TestConnectedSnapProvidersUsesSnapInstanceName(t *testing.T) {
 	root := t.TempDir()
 	writeProviderEnv(t, root, "a", "SNAP_NAME=gemma4\nSNAP_INSTANCE_NAME=gemma4_2\nOPENAI_BASE_URL=http://localhost:8080/v1\n")
 	writeProviderEnv(t, root, "b", "SNAP_NAME=qwen3\nSNAP_INSTANCE_NAME=\nOPENAI_BASE_URL=http://localhost:8081/v1\n")
@@ -152,8 +153,8 @@ func TestConnectedSnapProvidersIgnoresSnapInstanceName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ConnectedSnapProviders: %v", err)
 	}
-	if len(got) != 2 || got[0].Name != "gemma4" || got[1].Name != "qwen3" || len(issues) != 0 {
-		t.Fatalf("got providers %+v and issues %+v, want gemma4 and qwen3 without issues", got, issues)
+	if len(got) != 2 || got[0].Name != "gemma4_2" || got[1].Name != "qwen3" || len(issues) != 0 {
+		t.Fatalf("got providers %+v and issues %+v, want gemma4_2 and qwen3 without issues", got, issues)
 	}
 }
 
@@ -291,6 +292,7 @@ func TestListMergesCatalogAndConnectedProviders(t *testing.T) {
 	want := []Provider{
 		{
 			Name:       "custom",
+			SnapName:   "custom",
 			Backend:    BackendSnap,
 			State:      StateDisabled,
 			Connection: ConnectionConnected,
@@ -298,12 +300,14 @@ func TestListMergesCatalogAndConnectedProviders(t *testing.T) {
 		},
 		{
 			Name:       "disconnected",
+			SnapName:   "disconnected",
 			Backend:    BackendSnap,
 			State:      StateNotInstalled,
 			Connection: ConnectionNotConnected,
 		},
 		{
 			Name:       "published",
+			SnapName:   "published",
 			Backend:    BackendSnap,
 			State:      StateEnabled,
 			Connection: ConnectionConnected,
@@ -317,6 +321,58 @@ func TestListMergesCatalogAndConnectedProviders(t *testing.T) {
 		if !reflect.DeepEqual(result[i], want[i]) {
 			t.Fatalf("provider %d: got %+v, want %+v", i, result[i], want[i])
 		}
+	}
+}
+
+func TestListIncludesParallelInstalls(t *testing.T) {
+	catalog := snapcatalog.WriteFakeCatalog(t, `[
+		{"snap":"gemma4","model_name":"Gemma 4","repo_url":"https://example.com/gemma4",
+		 "engines":[{"name":"cpu","runtime":"llamacpp","default_model":"e4b","models":["e4b"]}]}
+	]`)
+	root := t.TempDir()
+	writeProviderEnv(t, root, "provider", "OPENAI_BASE_URL=http://localhost:8336/v1\nSNAP_NAME=gemma4\nSNAP_INSTANCE_NAME=gemma4\n")
+	writeProviderEnv(t, root, "provider-2", "OPENAI_BASE_URL=http://localhost:8436/v1\nSNAP_NAME=gemma4\nSNAP_INSTANCE_NAME=gemma4_e2b\n")
+	client, _ := snapd.NewFakeServer(t, map[string]string{
+		"gemma4":     snapd.SnapStatusActive,
+		"gemma4_e2b": snapd.SnapStatusInstalled,
+	})
+	service := NewService(catalog, client, root)
+
+	got, err := service.List(context.Background())
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	engines := []Engine{{Name: "cpu", Runtime: "llamacpp", DefaultModel: "e4b", Models: []string{"e4b"}}}
+	want := []Provider{
+		{
+			Name:       "gemma4",
+			SnapName:   "gemma4",
+			Backend:    BackendSnap,
+			State:      StateEnabled,
+			Connection: ConnectionConnected,
+			BaseURL:    "http://localhost:8336/v1",
+			Engines:    engines,
+		},
+		{
+			Name:       "gemma4_e2b",
+			SnapName:   "gemma4",
+			Backend:    BackendSnap,
+			State:      StateDisabled,
+			Connection: ConnectionConnected,
+			BaseURL:    "http://localhost:8436/v1",
+			Engines:    engines,
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+
+	issues, err := service.Issues(context.Background())
+	if err != nil {
+		t.Fatalf("Issues: %v", err)
+	}
+	if len(issues) != 0 {
+		t.Fatalf("got issues %+v, want none", issues)
 	}
 }
 

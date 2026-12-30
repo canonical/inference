@@ -45,6 +45,7 @@ type Engine struct {
 
 type Provider struct {
 	Name       string
+	SnapName   string
 	Backend    ProviderBackend
 	State      LifecycleState
 	Connection ConnectionState
@@ -171,6 +172,10 @@ func (s *service) list(ctx context.Context, options listOptions) ([]Provider, er
 			existing.BaseURL = provider.BaseURL
 			merged[key] = existing
 			continue
+		}
+		// A parallel install isn't in the catalog, but offers the same engines as its snap
+		if published, ok := merged[ProviderIdentity{Backend: provider.Backend, Name: provider.SnapName}]; ok {
+			provider.Engines = published.Engines
 		}
 		merged[key] = provider
 	}
